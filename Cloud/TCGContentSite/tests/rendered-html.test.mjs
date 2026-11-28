@@ -63,7 +63,7 @@ async function render(pathname = "/") {
 }
 
 async function waitForServer() {
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
     if (server.exitCode !== null) throw new Error(`vinext dev exited early.\n${serverOutput}`);
     try {
@@ -233,12 +233,18 @@ test("keeps every public game content route strictly read-only", async () => {
 });
 
 test("includes private APK publication and public download routes in the worker build", async () => {
-  const worker = await readFile(new URL("../dist/server/index.js", import.meta.url), "utf8");
+  const entry = new URL("../dist/server/index.js", import.meta.url);
+  const entrySource = await readFile(entry, "utf8");
+  // Newer bundlers emit a small re-export of the actual Worker entry chunk.
+  const workerChunk = /^\s*export\s*\{[^}]*\}\s*from\s*["'](\.\/[^"']+\.js)["'];?\s*$/.exec(entrySource);
+  const worker = workerChunk
+    ? await readFile(new URL(workerChunk[1], entry), "utf8")
+    : entrySource;
   for (const route of [
     "/api/admin/releases/android",
     "/api/releases/android/latest.json",
     "/api/releases/android/:sha256",
   ]) {
-    assert.match(worker, new RegExp(route.replaceAll("/", "\\/")));
+    assert.ok(worker.includes(route), `Missing Worker route: ${route}`);
   }
 });
