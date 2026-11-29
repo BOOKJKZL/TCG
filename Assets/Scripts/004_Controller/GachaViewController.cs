@@ -32,6 +32,7 @@ public sealed class GachaViewController : MonoBehaviour
         public AsyncCardImageView Image;
         public Label Name;
         public Label Metadata;
+        public IDisposable Accessibility;
     }
 
     private sealed class RevealEntry
@@ -53,6 +54,7 @@ public sealed class GachaViewController : MonoBehaviour
 
     private UniversalCatalog catalog;
     private ProductOpeningService openingService;
+    private bool openingJournalUsesPlayerInventory;
     private ProductDefinition selectedProduct;
     private ProductRuleProfile selectedProfile;
     private ProductOddsSummary selectedOdds;
@@ -119,6 +121,7 @@ public sealed class GachaViewController : MonoBehaviour
     private Label openingStatistics;
     private MobilePageShell mobilePageShell;
     private MobileTypographyBinding typography;
+    private MobileAccessibilityPageBindings accessibility;
     private MobileTopBar mobileTopBar;
     private MobilePrimaryNavigation primaryNavigation;
     private MobileConfirmationPresenter confirmationPresenter;
@@ -229,6 +232,8 @@ public sealed class GachaViewController : MonoBehaviour
     {
         systemBack?.DisposeBinding();
         destroyed = true;
+        accessibility?.Dispose();
+        accessibility = null;
         if (productList != null)
             productList.selectionChanged -= OnProductSelectionChanged;
         DisposeRuleSourceActions();
@@ -363,6 +368,7 @@ public sealed class GachaViewController : MonoBehaviour
             errorManageAction.Root,
             errorHomeAction.Root);
         ConfigureProductList();
+        ConfigureAccessibility();
         ApplicationServices.Languages.UiLanguageChanged += OnUiLanguageChanged;
         LocalizationSettings.SelectedLocaleChanged += OnSelectedLocaleChanged;
         CardUiText.TextChanged += OnCardUiTextChanged;
@@ -504,7 +510,7 @@ public sealed class GachaViewController : MonoBehaviour
                 "gacha.confirm.body",
                 productCount,
                 productName,
-                contentLanguageId,
+                CardUiText.LanguageName(contentLanguageId),
                 RuleTrustLabel(selectedProfile.Trust)),
             CardUiText.Get("gacha.action.confirm_open"),
             CardUiText.Get("common.action.cancel"),
@@ -875,6 +881,46 @@ public sealed class GachaViewController : MonoBehaviour
         productList.selectionChanged += OnProductSelectionChanged;
     }
 
+    private void ConfigureAccessibility()
+    {
+        accessibility = new MobileAccessibilityPageBindings(root, "gacha");
+        accessibility.Text("title", title, true);
+        accessibility.Text("subtitle", subtitle);
+        accessibility.Text("status", status);
+        accessibility.Action("back", menuAction);
+        accessibility.Text("error-title", Required<Label>("gacha-error-title"), true);
+        accessibility.Text("error-body", Required<Label>("gacha-error-body"));
+        accessibility.Action("retry", errorRetryAction);
+        accessibility.Action("error-content", errorManageAction);
+        accessibility.Action("error-home", errorHomeAction);
+        accessibility.Action("manage-content", manageContentAction);
+        accessibility.ListPosition("products-position", productList, () => title.text);
+        accessibility.Text("selected-name", selectedName, true);
+        accessibility.Text("selected-metadata", selectedMetadata);
+        accessibility.Text("rule", ruleBadge);
+        accessibility.Text("rule-notice", ruleNotice);
+        accessibility.Text("rule-evidence", ruleEvidenceSummary);
+        accessibility.Text("odds", oddsHeading, true);
+        accessibility.Action("prepare", prepareAction);
+        accessibility.Action("prepare-ten", prepareTenAction);
+        accessibility.Action("back-to-products", backToProductsAction);
+        accessibility.Text("pack-title", packTitle, true);
+        accessibility.Text("pack-hint", packHint);
+        accessibility.Action("tear", tearAction);
+        accessibility.Text("reveal-progress", revealProgress);
+        accessibility.Text("reveal-name", revealName, true);
+        accessibility.Text("reveal-metadata", revealMetadata);
+        accessibility.Text("reveal-new", revealNewBadge);
+        accessibility.Action("reveal", revealAction);
+        accessibility.Action("reveal-all", revealAllAction);
+        accessibility.Text("summary-title", summaryTitle, true);
+        accessibility.Text("summary-metadata", summaryMetadata);
+        accessibility.Action("open-again", openAgainAction);
+        accessibility.Action("summary-products", summaryProductsAction);
+        accessibility.Navigation(primaryNavigation);
+        accessibility.Confirmation("confirmation", confirmationPresenter);
+    }
+
     private void ConfigureActions()
     {
         manageContentAction = new MobileActionControl(
@@ -935,10 +981,12 @@ public sealed class GachaViewController : MonoBehaviour
         IProductRuleProvider productRules = ApplicationServices.ProductRules == null
             ? simulatedRules
             : new FallbackProductRuleProvider(ApplicationServices.ProductRules, simulatedRules);
+        IInventoryProgressStore inventoryStore = InventoryStoreOverride;
+        openingJournalUsesPlayerInventory = inventoryStore == null;
         openingService = new ProductOpeningService(
             catalog,
             productRules,
-            InventoryStoreOverride ?? new PlayerInventoryProgressStore(),
+            inventoryStore ?? new PlayerInventoryProgressStore(),
             contentLanguageId: languageId);
 
         products.Clear();
@@ -997,7 +1045,17 @@ public sealed class GachaViewController : MonoBehaviour
         copy.Add(metadata);
         row.Add(image.Element);
         row.Add(copy);
-        row.userData = new ProductRow { Image = image, Name = name, Metadata = metadata };
+        var binding = new ProductRow { Image = image, Name = name, Metadata = metadata };
+        binding.Accessibility = MobileAccessibility.RegisterItem(row, "products", () => binding.Product?.Id,
+            () => name.text, () => metadata.text, () => CanSelectProduct(binding.Product),
+            () => binding.Product == selectedProduct, () =>
+            {
+                int index = products.IndexOf(binding.Product);
+                if (index < 0) return false;
+                productList.SetSelection(index);
+                return true;
+            });
+        row.userData = binding;
         MobileTypography.Bind(row, MobileTypographyProfiles.Gacha);
         return row;
     }
@@ -1034,6 +1092,7 @@ public sealed class GachaViewController : MonoBehaviour
         MobileTypography.Unbind(element, MobileTypographyProfiles.Gacha);
         if (!(element.userData is ProductRow row))
             return;
+        row.Accessibility?.Dispose();
         row.Image.Dispose();
         imageViews.Remove(row.Image);
     }
@@ -1046,6 +1105,9 @@ public sealed class GachaViewController : MonoBehaviour
         UIFeedbackService.Play(FeedbackCue.Confirm);
         SelectProduct(product);
     }
+
+    private bool CanSelectProduct(ProductDefinition product) =>
+        product != null && !destroyed && !navigationRequested && pageState == GachaPageState.Selection;
 
     private void SelectProduct(ProductDefinition product)
     {
@@ -1138,7 +1200,8 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void RefreshOpeningJournal()
     {
-        if (openingService == null || openingStatistics == null || openingHistory == null)
+        if (openingService == null || openingStatistics == null || openingHistory == null ||
+            (openingJournalUsesPlayerInventory && Inventory.Instance == null))
             return;
 
         ProductOpeningStatistics statistics = openingService.GetOpeningStatistics();
@@ -1148,7 +1211,7 @@ public sealed class GachaViewController : MonoBehaviour
                 "gacha.statistics.summary",
                 statistics.TotalProductsOpened,
                 statistics.TotalCardsDrawn,
-                FormatCounts(statistics.ProductsByLanguage, id => id),
+                FormatCounts(statistics.ProductsByLanguage, CardUiText.LanguageName),
                 FormatCounts(statistics.ProductsBySet, id =>
                     catalog.Sets.TryGetValue(id, out SetDefinition set) ? DisplayName(set) : id),
                 FormatCounts(statistics.CardsByRarity, id =>
@@ -1168,7 +1231,7 @@ public sealed class GachaViewController : MonoBehaviour
         foreach (ProductOpeningHistoryEntry entry in history)
         {
             string productName = catalog.Products.TryGetValue(entry.ProductId, out ProductDefinition product)
-                ? DisplayName(product)
+                ? DisplayName(product, entry.LanguageId)
                 : entry.ProductId;
             var row = new Label(CardUiText.Format(
                 "gacha.history.row",
@@ -1177,7 +1240,7 @@ public sealed class GachaViewController : MonoBehaviour
                 entry.ProductCount,
                 entry.CardCount,
                 entry.NewPrintingCount,
-                entry.LanguageId));
+                CardUiText.LanguageName(entry.LanguageId)));
             row.AddToClassList("gacha-history-row");
             openingHistory.Add(row);
             MobileTypography.Bind(row, MobileTypographyProfiles.Gacha);
@@ -1535,7 +1598,8 @@ public sealed class GachaViewController : MonoBehaviour
                 string languageId = ApplicationServices.Languages.ContentLanguage.ResolvedLanguageId;
                 confirmationPresenter.Sheet.Title.text = CardUiText.Get("gacha.confirm.title");
                 confirmationPresenter.Sheet.Body.text = CardUiText.Format("gacha.confirm.body", pendingConfirmationCount,
-                    selectedProduct.GetDisplayName(languageId), languageId, RuleTrustLabel(selectedProfile.Trust));
+                    selectedProduct.GetDisplayName(languageId), CardUiText.LanguageName(languageId),
+                    RuleTrustLabel(selectedProfile.Trust));
                 confirmationPresenter.Confirm.SetLabel(CardUiText.Get("gacha.action.confirm_open"));
                 confirmationPresenter.Cancel.SetLabel(CardUiText.Get("common.action.cancel"));
             }

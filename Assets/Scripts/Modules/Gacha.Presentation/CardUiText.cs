@@ -182,6 +182,7 @@ namespace Gacha.Presentation
                 ["settings.language.status.ready"] = "Interface and card languages are saved independently.",
                 ["settings.language.status.saved"] = "Language preference saved.",
                 ["settings.language.status.failed"] = "The language preference could not be saved.",
+                ["settings.language.fallback"] = "Requested {0}; using {1}.",
                 ["language.en"] = "English",
                 ["language.zh"] = "Simplified Chinese",
                 ["language.ja"] = "Japanese",
@@ -212,12 +213,12 @@ namespace Gacha.Presentation
                 ["settings.recovery.status.ready"] = "Ready. Downloaded card images are never included.",
                 ["settings.recovery.status.exported"] = "Verified backup exported.",
                 ["settings.recovery.status.cancelled"] = "File selection cancelled.",
-                ["settings.recovery.status.error"] = "Recovery could not continue. Your current progress was not changed.",
+                ["settings.recovery.status.error"] = "Recovery could not finish. Keep your backup file.",
                 ["settings.recovery.status.preview_ready"] = "Preview verified. Confirm to replace current progress.",
                 ["settings.recovery.status.imported"] = "Import complete. A safety backup was created first.",
                 ["settings.recovery.status.unavailable"] = "Save recovery is unavailable.",
                 ["settings.recovery.status.exported_safe"] = "Verified backup exported.",
-                ["settings.recovery.status.error_safe"] = "Recovery could not continue. Your current progress was not changed.",
+                ["settings.recovery.status.error_safe"] = "Recovery could not finish. Keep your backup file.",
                 ["settings.recovery.status.imported_safe"] = "Import complete. A safety backup was created first.",
                 ["settings.recovery.confirm.title"] = "Replace current progress?",
                 ["settings.recovery.confirm.body"] = "The selected backup is verified. A safety backup of current progress will be created before import.",
@@ -349,6 +350,22 @@ namespace Gacha.Presentation
         public static string Format(string key, params object[] arguments)
         {
             return string.Format(CultureInfo.CurrentCulture, Get(key), arguments ?? Array.Empty<object>());
+        }
+
+        public static string LanguageName(string languageId)
+        {
+            if (string.IsNullOrWhiteSpace(languageId))
+                return "—";
+            string id = languageId.Trim();
+            int separator = id.IndexOfAny(new[] { '-', '_' });
+            string language = (separator < 0 ? id : id.Substring(0, separator)).ToLowerInvariant();
+            return language switch
+            {
+                "en" => Get("language.en"),
+                "zh" => Get("language.zh"),
+                "ja" => Get("language.ja"),
+                _ => "—"
+            };
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

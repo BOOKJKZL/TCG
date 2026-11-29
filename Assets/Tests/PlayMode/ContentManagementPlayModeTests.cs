@@ -9,6 +9,7 @@ using Gacha.Application;
 using Gacha.Presentation;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Localization.Settings;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -25,6 +26,7 @@ namespace Gacha.Tests.PlayMode
         private sealed class CatalogProvider : IContentPackageCatalogProvider
         {
             public ContentPackageCatalog Catalog { get; set; }
+            public string Failure { get; set; }
             private readonly bool cached;
 
             public CatalogProvider(ContentPackageCatalog catalog, bool cached = false)
@@ -38,12 +40,21 @@ namespace Gacha.Tests.PlayMode
                 return await Task.Run(() =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (Failure != null)
+                        return ContentPackageCatalogLoadResult.Failure(Failure);
                     return ContentPackageCatalogLoadResult.Success(
                         Catalog,
                         cached ? "fixture network offline" : null,
                         cached);
                 }, cancellationToken);
             }
+        }
+
+        private sealed class UnreadableQueueStateStore : IContentPackageQueueStateStore
+        {
+            public ContentPackageQueueResumeState Load() => throw new InvalidOperationException("fixture-queue-detail");
+            public void Save(ContentPackageQueueResumeState state) { }
+            public void Clear() { }
         }
 
         private sealed class Lifecycle : IInstalledContentPackageRegistry, IContentPackageLifecycleService
@@ -1057,6 +1068,61 @@ namespace Gacha.Tests.PlayMode
             float deadline = Time.realtimeSinceStartup + 8f;
             while (!ready() && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.That(ready(), Is.True, operation);
+        }
+
+        [UnityTest]
+        public IEnumerator ContentScene_LocalizesQueueWarningAndKeepsCatalogErrorThroughLanguageChange()
+        {
+            yield return SceneManager.LoadSceneAsync("005_SettingScene", LoadSceneMode.Single);
+            yield return LocalizationSettings.InitializationOperation;
+            LanguageSelectionService languages = ApplicationServices.Languages;
+            string originalLanguage = languages.UiLanguageId;
+            var provider = new CatalogProvider(CreateCatalog());
+            ConfigureContentFixture(provider, new Lifecycle());
+            ContentManagementController.QueueStateStoreOverride = new UnreadableQueueStateStore();
+            try
+            {
+                languages.SelectUiLanguage("en");
+                yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
+                var controller = UnityEngine.Object.FindFirstObjectByType<ContentManagementController>();
+                yield return WaitFor(() => controller.IsReady, "catalog loaded into the mobile content shell");
+                var root = controller.GetComponent<UIDocument>().rootVisualElement;
+                var selection = root.Q<Label>("content-selection-summary");
+                var title = root.Q<Label>("content-title");
+                var status = root.Q<Label>("catalog-status");
+                var empty = root.Q<Label>("content-empty");
+                var errorBody = root.Q<Label>("content-error-body");
+                const string englishQueue = "The saved download queue may have changed.";
+                const string chineseQueue = "已保存的下载队列可能有变动。";
+                yield return WaitFor(() => selection.text.Contains(englishQueue),
+                    "English saved download warning");
+                Assert.That(selection.text, Does.Not.Contain("fixture-queue-detail"));
+
+                languages.SelectUiLanguage("zh");
+                yield return WaitFor(() => title.text == "内容库", "Chinese content title");
+                Assert.That(selection.text, Does.Contain(chineseQueue));
+                Assert.That(selection.text, Does.Not.Contain("could not be restored"));
+
+                provider.Failure = "fixture-catalog-detail";
+                Assert.That(controller.RetryCatalog(), Is.True);
+                yield return WaitFor(() => controller.InitializationError == provider.Failure &&
+                    status.text == "暂时无法继续",
+                    "catalog failure");
+                Assert.That(empty.text, Is.EqualTo(errorBody.text));
+
+                languages.SelectUiLanguage("ja");
+                yield return WaitFor(() => title.text == "コンテンツライブラリ" &&
+                    status.text == "続行できませんでした" &&
+                    empty.text == "再試行するか、メインメニューに戻ってください。",
+                    "Japanese catalog failure after switching language");
+                Assert.That(empty.text, Is.EqualTo(errorBody.text));
+                Assert.That(empty.text, Does.Not.Contain(provider.Failure));
+            }
+            finally
+            {
+                languages.SelectUiLanguage(originalLanguage);
+                ClearContentFixture();
+            }
         }
 
         private static void ConfigureContentFixture(CatalogProvider catalog, Lifecycle lifecycle)

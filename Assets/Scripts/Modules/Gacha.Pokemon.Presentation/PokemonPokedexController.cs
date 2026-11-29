@@ -33,6 +33,7 @@ namespace Gacha.Pokemon.Presentation
             public Label Genus;
             public PokemonSpeciesDefinition Species;
             public MobileActionControl Action;
+            public IDisposable Accessibility;
         }
 
         private sealed class SpeciesGridRow
@@ -47,6 +48,7 @@ namespace Gacha.Pokemon.Presentation
             public Label Metadata;
             public PokemonFormDefinition Form;
             public MobileActionControl Action;
+            public IDisposable Accessibility;
         }
 
         private sealed class RelatedCardItem
@@ -70,6 +72,7 @@ namespace Gacha.Pokemon.Presentation
             public Label Status;
             public RelatedCardItem Item;
             public MobileActionControl Action;
+            public IDisposable Accessibility;
         }
 
         private sealed class RelatedCardGridRow
@@ -88,11 +91,13 @@ namespace Gacha.Pokemon.Presentation
             new Dictionary<string, PokemonArtworkCatalog>(StringComparer.Ordinal);
         private readonly HashSet<string> missingArtworkCatalogs = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<MobileActionControl> formActions = new List<MobileActionControl>();
+        private readonly List<IDisposable> formSemantics = new List<IDisposable>();
         private PokemonPokedexBrowser browser;
         private string taxonomySourceSha256;
         private PlayerUiError initializationPlayerError;
         private MobilePageShell mobilePageShell;
         private MobileTypographyBinding typography;
+        private MobileAccessibilityPageBindings accessibility;
         private MobileTopBar mobileTopBar;
         private MobilePrimaryNavigation primaryNavigation;
         private VisualElement root;
@@ -252,6 +257,7 @@ namespace Gacha.Pokemon.Presentation
                 errorRetryAction.Root,
                 errorManageAction.Root,
                 close: errorCloseAction.Root);
+            ConfigureAccessibility();
             if (ApplicationServices.IsConfigured)
             {
                 ApplicationServices.Languages.UiLanguageChanged += OnUiLanguageChanged;
@@ -509,6 +515,8 @@ namespace Gacha.Pokemon.Presentation
         private void OnDestroy()
         {
             navigationRequested = true;
+            accessibility?.Dispose();
+            accessibility = null;
             speciesList?.UnregisterCallback<GeometryChangedEvent>(OnSpeciesListGeometryChanged);
             cardList?.UnregisterCallback<GeometryChangedEvent>(OnCardListGeometryChanged);
             errorPresenter?.Dispose();
@@ -674,6 +682,46 @@ namespace Gacha.Pokemon.Presentation
                 feedbackLabel: actionRoot.Q<Label>());
         }
 
+        private void ConfigureAccessibility()
+        {
+            accessibility = new MobileAccessibilityPageBindings(root, "pokedex", priority: 50);
+            accessibility.Text("title", title, true);
+            accessibility.Text("subtitle", subtitle);
+            accessibility.Text("status", status);
+            accessibility.Action("close", closeAction);
+            accessibility.Text("error-title", Required<Label>("pokedex-error-title"), true);
+            accessibility.Text("error-body", Required<Label>("pokedex-error-body"));
+            accessibility.Action("error-retry", errorRetryAction);
+            accessibility.Action("error-content", errorManageAction);
+            accessibility.Action("error-close", errorCloseAction);
+            accessibility.Search("search", searchField);
+            accessibility.Choice("generation", generationField);
+            accessibility.Text("empty", empty);
+            accessibility.Action("empty-content", emptyManageDownloadsAction);
+            accessibility.ListPosition("species-position", speciesList, () => title.text);
+            accessibility.Text("introduced-forms", introducedFormsHeading, true);
+            accessibility.ListPosition("introduced-forms-position", introducedFormsList, () => introducedFormsHeading.text);
+            accessibility.Action("detail-back", detailBackAction);
+            accessibility.Text("detail-name", detailName, true);
+            accessibility.Text("detail-number", detailNumber);
+            accessibility.Text("detail-genus", detailGenus);
+            accessibility.Text("detail-debut", detailDebut);
+            accessibility.Text("detail-types", detailTypes);
+            accessibility.Text("detail-region", detailRegion);
+            accessibility.Text("detail-description", detailDescription);
+            accessibility.Text("forms", formsHeading, true);
+            accessibility.Text("cards", cardsHeading, true);
+            accessibility.Text("card-count", cardsCount);
+            accessibility.Action("form-cards", formCardsAction);
+            accessibility.Action("species-cards", speciesCardsAction);
+            accessibility.Search("card-search", cardSearchField);
+            accessibility.Choice("card-sort", cardSortField);
+            accessibility.Text("card-empty", cardEmpty);
+            accessibility.Action("manage-content", manageDownloadsAction);
+            accessibility.ListPosition("cards-position", cardList, () => cardsHeading.text);
+            accessibility.Navigation(primaryNavigation);
+        }
+
         private void OpenContentManagement()
         {
             if (manageDownloads == null || navigationRequested)
@@ -760,6 +808,8 @@ namespace Gacha.Pokemon.Presentation
                 tile.Root,
                 () => ActivateSpeciesTile(tile),
                 feedbackLabel: tile.Name);
+            tile.Accessibility = MobileAccessibility.RegisterItem(tile.Action, "species", () => tile.Species?.Id,
+                () => tile.Name.text, () => $"{tile.Number.text}, {tile.Genus.text}");
             tile.Root.userData = tile;
             return tile;
         }
@@ -812,7 +862,10 @@ namespace Gacha.Pokemon.Presentation
             if (!(element.userData is SpeciesGridRow row))
                 return;
             foreach (SpeciesTile tile in row.Tiles)
+            {
+                tile.Accessibility?.Dispose();
                 tile.Action.Dispose();
+            }
         }
 
         private VisualElement MakeIntroducedFormRow()
@@ -836,6 +889,8 @@ namespace Gacha.Pokemon.Presentation
                 row,
                 () => ActivateIntroducedForm(view),
                 feedbackLabel: name);
+            view.Accessibility = MobileAccessibility.RegisterItem(view.Action, "introduced-form", () => view.Form?.Id,
+                () => view.Name.text, () => $"{view.Number.text}, {view.Metadata.text}");
             row.userData = view;
             MobileTypography.Bind(row, MobileTypographyProfiles.Pokedex);
             return row;
@@ -877,7 +932,10 @@ namespace Gacha.Pokemon.Presentation
         {
             MobileTypography.Unbind(element, MobileTypographyProfiles.Pokedex);
             if (element.userData is IntroducedFormRow row)
+            {
+                row.Accessibility?.Dispose();
                 row.Action.Dispose();
+            }
         }
 
         private VisualElement MakeRelatedCardGridRow()
@@ -925,6 +983,8 @@ namespace Gacha.Pokemon.Presentation
                 tile.Root,
                 () => ActivateRelatedCard(tile),
                 feedbackLabel: name);
+            tile.Accessibility = MobileAccessibility.RegisterItem(tile.Action, "related-cards", () => tile.Item?.Link.CardId,
+                () => tile.Name.text, () => $"{tile.Metadata.text}, {tile.Status.text}");
             tile.Root.userData = tile;
             return tile;
         }
@@ -994,6 +1054,7 @@ namespace Gacha.Pokemon.Presentation
                     tile.Image.Dispose();
                     cardImageViews.Remove(tile.Image);
                 }
+                tile.Accessibility?.Dispose();
                 tile.Action.Dispose();
                 tile.Item = null;
             }
@@ -1327,12 +1388,16 @@ namespace Gacha.Pokemon.Presentation
                 action.SetEnabled(!navigationRequested);
                 formActions.Add(action);
                 formStrip.Add(action.Root);
+                formSemantics.Add(MobileAccessibility.RegisterToggle(action, "form/" + form.Id));
             }
             SetVisible(Required<VisualElement>("pokedex-forms-section"), browser.SelectableForms.Count > 1);
         }
 
         private void DisposeFormActions()
         {
+            foreach (IDisposable semantic in formSemantics)
+                semantic.Dispose();
+            formSemantics.Clear();
             foreach (MobileActionControl action in formActions)
                 action.Dispose();
             formActions.Clear();

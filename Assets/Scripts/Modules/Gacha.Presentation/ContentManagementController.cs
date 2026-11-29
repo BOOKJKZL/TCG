@@ -51,7 +51,7 @@ namespace Gacha.Presentation
                 ["content.selection.none"] = "Select packs to calculate download and storage size.",
                 ["content.selection.summary"] = "{0} selected + {1} dependencies · {2} download · {3} installed",
                 ["content.queue.summary"] = "{0} queued · {1} running · {2} complete · {3} failed",
-                ["content.queue.restore_warning"] = "Queue recovery warning: {0}",
+                ["content.queue.restore_warning"] = "The saved download queue may have changed. Review your selected packs.",
                 ["content.policy.wifi_only"] = "Wi-Fi only for downloads of 100 MB or more",
                 ["content.action.confirm_cellular"] = "Confirm mobile download",
                 ["content.preflight.ready"] = "{0} free · {1} required · {2}",
@@ -171,8 +171,23 @@ namespace Gacha.Presentation
                 Root.Add(Selection);
                 Root.Add(copy);
                 Root.Add(controls);
+                Accessibility = new[]
+                {
+                    MobileAccessibility.RegisterToggle(Selection, "packages/select", () => Name.text, PackageId, PackageState),
+                    MobileAccessibility.RegisterItem(Download, "packages/download", PackageId, () => ActionLabel(Download)),
+                    MobileAccessibility.RegisterItem(Pause, "packages/pause", PackageId, () => ActionLabel(Pause)),
+                    MobileAccessibility.RegisterItem(Remove, "packages/remove", PackageId, () => ActionLabel(Remove)),
+                    MobileAccessibility.RegisterItem(Cancel, "packages/cancel", PackageId, () => ActionLabel(Cancel))
+                };
             }
 
+            private string PackageId() => Entry?.Package.PackageId;
+            private string PackageState() => string.Join(", ", new[] { Metadata.text, Status.text, ProgressLabel.text }
+                .Where(text => !string.IsNullOrWhiteSpace(text)));
+            private string ActionLabel(MobileActionControl action) => string.IsNullOrWhiteSpace(action.Label.text)
+                ? null : $"{action.Label.text}, {Name.text}";
+
+            public IDisposable[] Accessibility { get; }
             public ContentPackageCatalogEntry Entry { get; private set; }
             public VisualElement Root { get; }
             public Label Name { get; }
@@ -269,6 +284,7 @@ namespace Gacha.Presentation
         private MobileTopBar mobileTopBar;
         private MobileConfirmationPresenter confirmationPresenter;
         private ListView packageList;
+        private MobileAccessibilityPageBindings accessibility;
         private TextField searchFilter;
         private DropdownField languageFilter;
         private DropdownField generationFilter;
@@ -599,6 +615,8 @@ namespace Gacha.Presentation
         private void OnDestroy()
         {
             destroyed = true;
+            accessibility?.Dispose();
+            accessibility = null;
             systemBack?.DisposeBinding();
             confirmationPresenter?.Dispose();
             confirmationPresenter = null;
@@ -785,14 +803,47 @@ namespace Gacha.Presentation
             packageList.makeItem = MakePackageRow;
             packageList.bindItem = BindPackageRow;
             packageList.unbindItem = UnbindPackageRow;
-            packageList.destroyItem = row => MobileTypography.Unbind(row, MobileTypographyProfiles.Content);
+            packageList.destroyItem = DestroyPackageRow;
             searchFilter.RegisterValueChangedCallback(_ => ApplyLibraryQuery());
             languageFilter.RegisterValueChangedCallback(_ => ApplyLibraryQuery());
             generationFilter.RegisterValueChangedCallback(_ => ApplyLibraryQuery());
             installFilter.RegisterValueChangedCallback(_ => ApplyLibraryQuery());
             wifiOnlyToggle.RegisterValueChangedCallback(OnWifiOnlyChanged);
+            ConfigureAccessibility(errorTitle, errorBody);
             ConfigureFilterChoices();
             ApplyLocalizedChrome();
+        }
+
+        private void ConfigureAccessibility(Label errorTitle, Label errorBody)
+        {
+            accessibility = new MobileAccessibilityPageBindings(pageRoot, "content");
+            accessibility.Text("title", title, true);
+            accessibility.Text("subtitle", subtitle);
+            accessibility.Action("back", backAction);
+            accessibility.Action("refresh", refreshAction);
+            accessibility.Text("status", catalogStatus);
+            accessibility.Text("empty", emptyState);
+            accessibility.Text("error-title", errorTitle, true);
+            accessibility.Text("error-body", errorBody);
+            accessibility.Action("error-retry", errorRetryAction);
+            accessibility.Action("error-home", errorHomeAction);
+            accessibility.Action("clear-recommendation", clearLaunchAction);
+            accessibility.Search("search", searchFilter);
+            accessibility.Choice("language", languageFilter);
+            accessibility.Choice("generation", generationFilter);
+            accessibility.Choice("install-filter", installFilter);
+            accessibility.Toggle("wifi-only", wifiOnlyToggle);
+            accessibility.Text("selection-status", selectionSummaryLabel);
+            accessibility.Action("select-filtered", selectFilteredAction);
+            accessibility.Action("clear-selection", clearSelectionAction);
+            accessibility.Action("download-selected", downloadSelectedAction);
+            accessibility.Action("pause-queue", queuePauseAction);
+            accessibility.Action("resume-queue", queueResumeAction);
+            accessibility.Action("retry-queue", queueRetryAction);
+            accessibility.Action("cancel-queue", queueCancelAction);
+            accessibility.ListPosition("packages-position", packageList, () => title.text);
+            accessibility.Navigation(primaryNavigation);
+            accessibility.Confirmation("confirmation", confirmationPresenter);
         }
 
         private void Update()
@@ -1039,6 +1090,18 @@ namespace Gacha.Presentation
             row.Unbind();
         }
 
+        private static void DestroyPackageRow(VisualElement element)
+        {
+            MobileTypography.Unbind(element, MobileTypographyProfiles.Content);
+            if (!(element.userData is PackageRow row)) return;
+            foreach (IDisposable semantic in row.Accessibility)
+                semantic.Dispose();
+            row.Download.Dispose();
+            row.Pause.Dispose();
+            row.Remove.Dispose();
+            row.Cancel.Dispose();
+        }
+
         private void RemoveVisibleBinding(PackageRow row)
         {
             string packageId = row?.Entry?.Package.PackageId;
@@ -1206,11 +1269,7 @@ namespace Gacha.Presentation
                     queueSnapshot.FailedCount);
             }
             if (!string.IsNullOrWhiteSpace(installQueue?.PersistenceWarning))
-            {
-                selectionText += "\n" + string.Format(
-                    L("content.queue.restore_warning"),
-                    installQueue.PersistenceWarning);
-            }
+                selectionText += "\n" + L("content.queue.restore_warning");
             selectionSummaryLabel.text = selectionText;
 
             ConfigureGlobalAction(selectFilteredAction, displayedItems.Count > 0);
@@ -1606,7 +1665,6 @@ namespace Gacha.Presentation
             PlayerUiError safeError = playerError ?? PlayerUiErrorMapper.FromDetail(
                 InitializationError,
                 downloadPolicy?.GetNetworkType() == ContentNetworkType.Offline);
-            emptyState.text = PlayerUiErrorText.Body(safeError);
             if (packageList != null)
             {
                 displayedItems.Clear();
@@ -1616,7 +1674,7 @@ namespace Gacha.Presentation
                 packageList.style.display = DisplayStyle.None;
             }
             errorPresenter?.Show(safeError);
-            SetCatalogStatus(PlayerUiErrorText.Title(safeError), true);
+            RefreshCatalogErrorText(safeError);
             if (refreshAction != null)
                 refreshAction.Allowed = true;
         }
@@ -2122,11 +2180,13 @@ namespace Gacha.Presentation
         private void OnCardUiTextChanged()
         {
             if (destroyed || pageRoot == null) return;
-            // Content_UI has its own localization pass; Card_UI readiness must not re-run
-            // selection projection or dirty the virtualized list's surrounding layout.
+            // The library has its own localization pass. Refresh these shared strings
+            // without re-running selection projection or rebinding virtual rows.
             backAction?.SetLabel(CardUiText.Get("common.action.back"));
             if (cardUiCatalogStatusKey != null && catalogStatus != null)
                 catalogStatus.text = CardUiText.Get(cardUiCatalogStatusKey);
+            if (!navigationRequested && errorPresenter?.Current is PlayerUiError error && emptyState != null)
+                emptyState.text = PlayerUiErrorText.Body(error);
         }
 
         private void OnSelectedLocaleChanged(Locale locale)
@@ -2166,8 +2226,11 @@ namespace Gacha.Presentation
                 StopCoroutine(localizationRoutine);
             localized.Clear();
             ApplyLocalizedChrome();
-            string loadingKey = initialCatalogLoadPending ? "common.status.loading" : "common.language.loading";
-            SetCatalogStatus(CardUiText.Get(loadingKey), false, cardUiKey: loadingKey);
+            if (errorPresenter?.Current == null)
+            {
+                string loadingKey = initialCatalogLoadPending ? "common.status.loading" : "common.language.loading";
+                SetCatalogStatus(CardUiText.Get(loadingKey), false, cardUiKey: loadingKey);
+            }
             localizationRoutine = StartCoroutine(LoadLocalizedText());
         }
 
@@ -2213,8 +2276,8 @@ namespace Gacha.Presentation
             {
                 foreach (KeyValuePair<string, ContentPackageInstallCoordinator> pair in operations)
                     ApplyOperation(pair.Key, pair.Value.Current);
-                SetCatalogStatus(string.IsNullOrWhiteSpace(InitializationError)
-                    ? L("content.catalog.loading") : string.Empty, false);
+                if (errorPresenter?.Current == null)
+                    SetCatalogStatus(L("content.catalog.loading"), false);
             }
             localizationRoutine = null;
             if (navigationRequested)
@@ -2250,7 +2313,9 @@ namespace Gacha.Presentation
             clearLaunchAction.SetLabel(L("content.action.choose_another"));
             primaryNavigation?.RefreshText();
             RefreshLaunchBanner();
-            if (catalog != null)
+            if (!navigationRequested && errorPresenter?.Current is PlayerUiError error)
+                RefreshCatalogErrorText(error);
+            else if (catalog != null)
                 emptyState.text = catalog.Packages.Count == 0
                     ? L("content.catalog.empty")
                     : L("content.filter.empty");
@@ -2300,6 +2365,14 @@ namespace Gacha.Presentation
             catalogStatus.text = value;
             catalogStatus.EnableInClassList("is-error", error);
             catalogStatus.EnableInClassList("is-warning", warning && !error);
+        }
+
+        private void RefreshCatalogErrorText(PlayerUiError error)
+        {
+            if (emptyState != null)
+                emptyState.text = PlayerUiErrorText.Body(error);
+            string titleKey = PlayerUiErrorText.Key(error, "title");
+            SetCatalogStatus(CardUiText.Get(titleKey), true, cardUiKey: titleKey);
         }
 
         private void PlayEntrance()
@@ -2419,7 +2492,7 @@ namespace Gacha.Presentation
             PlayerUiError error = PlayerUiErrorMapper.FromDetail(message);
             errorPresenter?.Show(error);
             if (catalogStatus != null)
-                SetCatalogStatus(PlayerUiErrorText.Title(error), true);
+                RefreshCatalogErrorText(error);
         }
 
         private static bool CanShowCancel(ContentPackageOperationState state)

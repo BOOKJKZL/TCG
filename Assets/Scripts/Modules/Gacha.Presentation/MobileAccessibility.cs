@@ -20,6 +20,23 @@ namespace Gacha.Presentation
             Session.RegisterButton(root, semanticId, label, canActivate, selected, loading, activate, value);
         public static IDisposable RegisterText(VisualElement root, string semanticId, Func<string> label, bool heading = false) =>
             Session.RegisterText(root, semanticId, label, heading);
+        public static IDisposable RegisterSearch(TextField field, string semanticId) =>
+            Session.RegisterSearch(field, semanticId);
+        public static IDisposable RegisterChoice(DropdownField field, string semanticId) =>
+            Session.RegisterChoice(field, semanticId);
+        public static IDisposable RegisterToggle(MobileActionControl action, string semanticId) =>
+            Session.RegisterToggle(action, semanticId);
+        public static IDisposable RegisterToggle(Toggle toggle, string semanticId, Func<string> label,
+            Func<string> itemId = null, Func<string> value = null) =>
+            Session.RegisterToggle(toggle, semanticId, label, itemId, value);
+        public static IDisposable RegisterListPosition(ListView list, string semanticId, Func<string> label) =>
+            Session.RegisterListPosition(list, semanticId, label);
+        public static IDisposable RegisterItem(MobileActionControl action, string semanticId, Func<string> itemId,
+            Func<string> label, Func<string> value = null) =>
+            Session.RegisterItem(action, semanticId, itemId, label, value);
+        public static IDisposable RegisterItem(VisualElement root, string semanticId, Func<string> itemId,
+            Func<string> label, Func<string> value, Func<bool> enabled, Func<bool> selected, Func<bool> activate) =>
+            Session.RegisterItem(root, semanticId, itemId, label, value, enabled, selected, activate);
         public static void Refresh() => session?.Refresh();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -63,6 +80,8 @@ namespace Gacha.Presentation
             public Func<bool> Selected;
             public Func<bool> Loading;
             public Func<bool> Activate;
+            public Func<int, bool> Adjust;
+            public Func<string> ItemId;
             public MobileAccessibilityRole Role;
             public bool Attached;
             public bool Disposed;
@@ -85,7 +104,7 @@ namespace Gacha.Presentation
         public MobileAccessibilitySession(bool connectToPlatform = true, Func<VisualElement, Rect> frameProvider = null)
         {
             this.frameProvider = frameProvider ?? MobileAccessibilityGeometry.OverlayFrame;
-            Native = new MobileAccessibilityNativeHierarchy(Frame, TryActivate, Focus, DismissModal, connectToPlatform);
+            Native = new MobileAccessibilityNativeHierarchy(Frame, TryActivate, Focus, DismissModal, connectToPlatform, TryAdjust);
         }
 
         public MobileAccessibilityModel Model { get; } = new MobileAccessibilityModel();
@@ -108,6 +127,64 @@ namespace Gacha.Presentation
             Add(root, semanticId, label, heading ? MobileAccessibilityRole.Heading : MobileAccessibilityRole.Text,
                 null, null, null, null, null);
 
+        public IDisposable RegisterSearch(TextField field, string semanticId) =>
+            Add(field, semanticId, () => field.label, MobileAccessibilityRole.Search,
+                () => field.enabledInHierarchy && !field.isReadOnly, null, null, () =>
+                {
+                    if (field.panel == null) return false;
+                    MobileAccessibilityGeometry.RevealInScrollViews(field);
+                    (field.Q(className: TextField.inputUssClassName) ?? field).Focus();
+                    return true;
+                }, () => field.isPasswordField ? null : field.value);
+
+        public IDisposable RegisterChoice(DropdownField field, string semanticId) =>
+            Add(field, semanticId, () => field.label, MobileAccessibilityRole.Adjustable,
+                () => field.enabledInHierarchy && field.choices.Count > 1, null, null, null,
+                () => field.value, adjust: direction =>
+                {
+                    int next = MobileAccessibilityAdjustment.ChoiceIndex(field.index, field.choices.Count, direction);
+                    if (next == field.index) return false;
+                    field.index = next;
+                    return true;
+                });
+
+        public IDisposable RegisterToggle(MobileActionControl action, string semanticId) =>
+            Add(action.Root, semanticId, () => action.Label.text, MobileAccessibilityRole.Toggle,
+                () => action.IsAvailable, () => action.IsSelected, () => action.IsLoading, action.TryActivate, null);
+
+        public IDisposable RegisterToggle(Toggle toggle, string semanticId, Func<string> label,
+            Func<string> itemId = null, Func<string> value = null) =>
+            Add(toggle, semanticId, label, MobileAccessibilityRole.Toggle, () => toggle.enabledInHierarchy,
+                () => toggle.value, null, () => { toggle.value = !toggle.value; return true; }, value, itemId: itemId);
+
+        public IDisposable RegisterListPosition(ListView list, string semanticId, Func<string> label)
+        {
+            ScrollView scroll = list.Q<ScrollView>();
+            Scroller scroller = scroll.verticalScroller;
+            return Add(scroller, semanticId, label, MobileAccessibilityRole.Adjustable,
+                () => list.enabledInHierarchy && scroller.highValue > scroller.lowValue, null, null, null,
+                () => MobileAccessibilityAdjustment.ScrollPercentage(scroller.value, scroller.lowValue, scroller.highValue),
+                adjust: direction =>
+                {
+                    float next = MobileAccessibilityAdjustment.ScrollPage(scroller.value, scroller.lowValue,
+                        scroller.highValue, scroll.contentViewport.layout.height, direction);
+                    if (next == scroller.value) return false;
+                    scroller.value = next;
+                    return true;
+                });
+        }
+
+        public IDisposable RegisterItem(MobileActionControl action, string semanticId, Func<string> itemId,
+            Func<string> label, Func<string> value = null) =>
+            Add(action.Root, semanticId, label, MobileAccessibilityRole.Button,
+                () => action.IsAvailable, null, () => action.IsLoading, action.TryActivate, value,
+                itemId: itemId ?? throw new ArgumentNullException(nameof(itemId)));
+
+        public IDisposable RegisterItem(VisualElement root, string semanticId, Func<string> itemId,
+            Func<string> label, Func<string> value, Func<bool> enabled, Func<bool> selected, Func<bool> activate) =>
+            Add(root, semanticId, label, MobileAccessibilityRole.Button, enabled, selected, null, activate, value,
+                itemId: itemId ?? throw new ArgumentNullException(nameof(itemId)));
+
         private IDisposable AddScope(VisualElement root, string id, bool modal, int priority, Func<bool> visible, Func<bool> dismiss)
         {
             Validate(root, id);
@@ -125,12 +202,14 @@ namespace Gacha.Presentation
         }
 
         private IDisposable Add(VisualElement root, string id, Func<string> label, MobileAccessibilityRole role,
-            Func<bool> canActivate, Func<bool> selected, Func<bool> loading, Func<bool> activate, Func<string> value)
+            Func<bool> canActivate, Func<bool> selected, Func<bool> loading, Func<bool> activate, Func<string> value,
+            Func<int, bool> adjust = null, Func<string> itemId = null)
         {
             Validate(root, id);
             var entry = new Registration { Owner = this, Root = root, LocalId = id,
                 Label = label ?? throw new ArgumentNullException(nameof(label)), Role = role, CanActivate = canActivate,
-                Selected = selected, Loading = loading, Activate = activate, Value = value, Attached = root.panel != null };
+                Selected = selected, Loading = loading, Activate = activate, Value = value, Adjust = adjust,
+                ItemId = itemId, Attached = root.panel != null };
             registrations.Add(entry);
             root.RegisterCallback<AttachToPanelEvent>(entry.Attach);
             root.RegisterCallback<DetachFromPanelEvent>(entry.Detach);
@@ -199,17 +278,30 @@ namespace Gacha.Presentation
                     Scope scope = NearestScope(entry.Root);
                     if (entry.Disposed || !entry.Attached || scope?.Id == null || !MobileAccessibilityGeometry.IsVisible(entry.Root))
                         continue;
-                    entry.Id = scope.Id + "/" + entry.LocalId;
-                    if (current.ContainsKey(entry.Id))
+                    string item = entry.ItemId?.Invoke();
+                    if (entry.ItemId != null && string.IsNullOrWhiteSpace(item))
+                        continue;
+                    entry.Id = scope.Id + "/" + entry.LocalId + (item == null ? string.Empty : "/" + item);
+                    if (current.TryGetValue(entry.Id, out Registration existing))
+                    {
+                        // ListView can briefly attach a replacement row before retiring the old row for this item.
+                        if (entry.ItemId != null && existing.ItemId != null) continue;
                         throw new InvalidOperationException("Duplicate accessibility semantic ID: " + entry.Id);
+                    }
                     current.Add(entry.Id, entry);
                     bool loading = entry.Loading?.Invoke() == true;
                     data.Add(new MobileAccessibilityNodeData { Id = entry.Id, ScopeId = scope.Id, Label = entry.Label(),
+                        ItemGroupId = entry.ItemId == null ? null : entry.LocalId,
                         Role = entry.Role, CanActivate = entry.CanActivate?.Invoke() == true && !loading,
                         IsSelected = entry.Selected?.Invoke() == true, IsLoading = loading,
                         Value = loading ? CardUiText.Get("common.status.loading") : entry.Value?.Invoke() });
                 }
-                bool screenChanged = Model.Update(layers, data);
+                // A recycled visual row can be registered earlier than the row now above it.
+                // Keep static controls in explicit order, and rows in current reading order.
+                bool screenChanged = Model.Update(layers, data
+                    .OrderBy(node => current[node.Id].ItemId != null)
+                    .ThenBy(node => current[node.Id].ItemId == null ? 0f : current[node.Id].Root.worldBound.yMin)
+                    .ThenBy(node => current[node.Id].ItemId == null ? 0f : current[node.Id].Root.worldBound.xMin));
                 Native.Update(Model, screenChanged);
             }
             finally
@@ -225,6 +317,16 @@ namespace Gacha.Presentation
                 entry.Disposed || entry.CanActivate?.Invoke() != true || entry.Loading?.Invoke() == true)
                 return false;
             return entry.Activate?.Invoke() == true;
+        }
+
+        public bool TryAdjust(string semanticId, int direction)
+        {
+            Refresh();
+            if (disposed || (direction != -1 && direction != 1) || !Model.Contains(semanticId) ||
+                !current.TryGetValue(semanticId, out Registration entry) || entry.Disposed ||
+                entry.CanActivate?.Invoke() != true)
+                return false;
+            return entry.Adjust?.Invoke(direction) == true;
         }
 
         public void Focus(string semanticId)

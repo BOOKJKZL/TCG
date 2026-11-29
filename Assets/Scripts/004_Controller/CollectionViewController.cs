@@ -32,6 +32,7 @@ public sealed class CollectionViewController : MonoBehaviour
         public Label Name;
         public Label Metadata;
         public MobileActionControl Action;
+        public IDisposable Accessibility;
         public SetDefinition Set;
     }
 
@@ -45,6 +46,7 @@ public sealed class CollectionViewController : MonoBehaviour
         public Label Owned;
         public Label NewBadge;
         public MobileActionControl Action;
+        public IDisposable Accessibility;
         public PrintingDefinition Printing;
     }
 
@@ -130,6 +132,7 @@ public sealed class CollectionViewController : MonoBehaviour
     private PlayerUiErrorPresenter errorPresenter;
     private MobilePageShell mobilePageShell;
     private MobileTypographyBinding typography;
+    private MobileAccessibilityPageBindings accessibility;
     private MobileTopBar mobileTopBar;
     private MobilePrimaryNavigation primaryNavigation;
     private MobileSheetPresenter detailSheet;
@@ -148,6 +151,7 @@ public sealed class CollectionViewController : MonoBehaviour
     private MobileActionControl errorManageAction;
     private MobileActionControl errorHomeAction;
     private readonly List<MobileActionControl> detailLanguageActions = new List<MobileActionControl>();
+    private readonly List<IDisposable> detailLanguageSemantics = new List<IDisposable>();
 
     public static ICollectionProgressStore CollectionProgressStoreOverride { private get; set; }
     public static UniversalCatalog CatalogOverride { private get; set; }
@@ -213,6 +217,8 @@ public sealed class CollectionViewController : MonoBehaviour
     {
         systemBack?.DisposeBinding();
         destroyed = true;
+        accessibility?.Dispose();
+        accessibility = null;
         cardViewportRefresh?.Pause();
         cardViewportRefresh = null;
         cardPageScroll?.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnCardViewportGeometryChanged);
@@ -503,6 +509,7 @@ public sealed class CollectionViewController : MonoBehaviour
             errorManageAction.Root,
             errorHomeAction.Root);
         ConfigureLists();
+        ConfigureAccessibility();
         pokedexController = GetComponent<PokemonPokedexController>();
         if (pokedexController == null)
             pokedexController = gameObject.AddComponent<PokemonPokedexController>();
@@ -690,6 +697,46 @@ public sealed class CollectionViewController : MonoBehaviour
             cardPageScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnCardViewportGeometryChanged);
             cardList.RegisterCallback<GeometryChangedEvent>(OnCardViewportGeometryChanged);
         }
+    }
+
+    private void ConfigureAccessibility()
+    {
+        accessibility = new MobileAccessibilityPageBindings(browserRoot, "collection");
+        accessibility.Text("title", mobileTopBar.Title, true);
+        accessibility.Text("status", browserStatus);
+        accessibility.Action("back", menuAction);
+        accessibility.Action("pokedex", pokedexAction);
+        accessibility.Text("empty", zeroContentText);
+        accessibility.Action("manage-content", manageContentAction);
+        accessibility.Text("error-title", Required<Label>("collection-error-title"), true);
+        accessibility.Text("error-body", Required<Label>("collection-error-body"));
+        accessibility.Action("retry", errorRetryAction);
+        accessibility.Action("error-content", errorManageAction);
+        accessibility.Action("error-home", errorHomeAction);
+        accessibility.ListPosition("sets-position", setList, () => mobileTopBar.Title.text);
+        accessibility.Text("cards-title", cardPageTitle, true);
+        accessibility.Text("card-count", cardCount);
+        accessibility.Action("back-to-sets", backToSetsAction);
+        accessibility.Action("open-filters", openFiltersAction);
+        accessibility.Text("no-matches", filterEmpty);
+        accessibility.ListPosition("cards-position", cardList, () => cardPageTitle.text);
+        accessibility.Navigation(primaryNavigation);
+
+        accessibility.Sheet("filters", filterSheet, TryHandleBack);
+        accessibility.Search("search", searchField);
+        accessibility.Choice("rarity", rarityFilter);
+        accessibility.Choice("sort", sortField);
+        accessibility.Toggle("owned-only", ownedOnlyAction);
+        accessibility.Toggle("new-only", newOnlyAction);
+        accessibility.Action("clear", clearFiltersAction);
+        accessibility.Action("close", closeFiltersAction);
+
+        accessibility.Sheet("card-details", detailSheet, TryHandleBack);
+        accessibility.Text("name", detailName, true);
+        accessibility.Text("metadata", detailMetadata);
+        accessibility.Text("progress", detailProgress);
+        accessibility.Text("new", detailNewBadge);
+        accessibility.Action("close", closeDetailsAction);
     }
 
     private void OnCardViewportGeometryChanged(GeometryChangedEvent _) => QueueCardViewportRefresh(true);
@@ -881,6 +928,8 @@ public sealed class CollectionViewController : MonoBehaviour
             playFeedback: false,
             feedbackLabel: name);
         root.userData = row;
+        row.Accessibility = MobileAccessibility.RegisterItem(row.Action, "sets", () => row.Set?.Id,
+            () => row.Name.text, () => row.Metadata.text);
         MobileTypography.Bind(root, MobileTypographyProfiles.Collection);
         return root;
     }
@@ -980,6 +1029,10 @@ public sealed class CollectionViewController : MonoBehaviour
             () => ActivateCardTile(tile),
             playFeedback: false,
             feedbackLabel: name);
+        tile.Accessibility = MobileAccessibility.RegisterItem(tile.Action, "cards", () => tile.Printing?.Id,
+            () => tile.Name.text, () => tile.Root.ClassListContains("is-new")
+                ? $"{tile.Number.text}, {tile.Rarity.text}, {tile.Owned.text}, {tile.NewBadge.text}"
+                : $"{tile.Number.text}, {tile.Rarity.text}, {tile.Owned.text}");
         return tile;
     }
 
@@ -1052,6 +1105,7 @@ public sealed class CollectionViewController : MonoBehaviour
         if (element.userData is SetRow setRow)
         {
             image = setRow.Image;
+            setRow.Accessibility?.Dispose();
             setRow.Action.Dispose();
             setRow.Set = null;
         }
@@ -1059,6 +1113,7 @@ public sealed class CollectionViewController : MonoBehaviour
         {
             foreach (CardTile tile in cardRow.Tiles)
             {
+                tile.Accessibility?.Dispose();
                 tile.Action.Dispose();
                 tile.Printing = null;
                 tile.Image.Dispose();
@@ -1315,6 +1370,7 @@ public sealed class CollectionViewController : MonoBehaviour
             action.Root.EnableInClassList("is-selected", selected);
             detailLanguageActions.Add(action);
             detailLanguageSwitcher.Add(action.Root);
+            detailLanguageSemantics.Add(MobileAccessibility.RegisterToggle(action, "language/" + selectedLanguage));
         }
         SetVisible(detailLanguageSwitcher, true);
     }
@@ -1761,6 +1817,9 @@ public sealed class CollectionViewController : MonoBehaviour
 
     private void DisposeDetailLanguageActions()
     {
+        foreach (IDisposable semantic in detailLanguageSemantics)
+            semantic.Dispose();
+        detailLanguageSemantics.Clear();
         foreach (MobileActionControl action in detailLanguageActions)
             action.Dispose();
         detailLanguageActions.Clear();

@@ -184,7 +184,8 @@ public sealed class MainMenuBackController : MonoBehaviour
         int current = IndexOf(CardLanguageIds, languages.RequestedContentLanguageId);
         try
         {
-            languages.SelectContentLanguage(CardLanguageIds[(current + 1) % CardLanguageIds.Length], null);
+            languages.SelectContentLanguage(CardLanguageIds[(current + 1) % CardLanguageIds.Length],
+                ApplicationServices.Catalog?.Catalog);
             languageStatusKey = "settings.language.status.saved";
             languageStatusError = false;
         }
@@ -821,7 +822,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             languages?.RequestedContentLanguageId ?? "en",
             currentExperience,
             downloadPolicy?.Current.WifiOnlyForLargeDownloads ?? true);
-        presenter.SetStatus(presenter.LanguageStatus, CardUiText.Get(navigationRequested ? "common.navigation.loading" : languageStatusKey), languageStatusError);
+        presenter.SetStatus(presenter.LanguageStatus, LanguageStatusText(), languageStatusError);
         presenter.SetStatus(presenter.ExperienceStatus, CardUiText.Get(experienceStatusKey), experienceStatusError);
         presenter.SetStatus(presenter.DownloadStatus, CardUiText.Get(downloadStatusKey), downloadStatusError);
         presenter.SetRecoveryPreview(pendingPreviewOverride != null
@@ -850,6 +851,21 @@ public sealed class MainMenuBackController : MonoBehaviour
             presenter.Confirmation.DangerConfirm.SetLabel(CardUiText.Get(confirmationActionKey));
             presenter.Confirmation.Cancel.SetLabel(CardUiText.Get("common.action.cancel"));
         }
+    }
+
+    private string LanguageStatusText()
+    {
+        if (navigationRequested)
+            return CardUiText.Get("common.navigation.loading");
+        if (!languageStatusError && languages?.ContentLanguage is ContentLanguageSelection selection &&
+            selection.UsedFallback)
+        {
+            string requested = CardUiText.LanguageName(selection.RequestedLanguageId);
+            string resolved = CardUiText.LanguageName(selection.ResolvedLanguageId);
+            if (requested != resolved)
+                return CardUiText.Format("settings.language.fallback", requested, resolved);
+        }
+        return CardUiText.Get(languageStatusKey);
     }
 
     private void RefreshIdentity()
@@ -1090,8 +1106,8 @@ public sealed class MainMenuBackController : MonoBehaviour
             preview.TotalCardCount,
             preview.TotalProductsOpened,
             preview.HistoryCount,
-            preview.UiLanguageId,
-            preview.ContentLanguageId);
+            CardUiText.LanguageName(preview.UiLanguageId),
+            CardUiText.LanguageName(preview.ContentLanguageId));
 
     private static string FormatRecoveryPreview(MobileSettingsRecoveryPreviewData preview) =>
         CardUiText.Format(
@@ -1101,8 +1117,8 @@ public sealed class MainMenuBackController : MonoBehaviour
             preview.TotalCards,
             preview.TotalProducts,
             preview.HistoryCount,
-            preview.UiLanguageId,
-            preview.ContentLanguageId);
+            CardUiText.LanguageName(preview.UiLanguageId),
+            CardUiText.LanguageName(preview.ContentLanguageId));
 
     private static string FormatDiagnosticsSummary(MobileSettingsDiagnosticsData status) =>
         CardUiText.Format(

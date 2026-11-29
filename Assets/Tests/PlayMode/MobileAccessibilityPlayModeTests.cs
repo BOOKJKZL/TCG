@@ -79,6 +79,83 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator SearchChoicesAndListAdjustThroughLiveControlsWithoutStaleRowActions()
+        {
+            var host = new GameObject("Accessibility controls fixture");
+            var session = new MobileAccessibilitySession(false, _ => new Rect(10, 20, 300, 80));
+            MobileActionControl row = null;
+            try
+            {
+                VisualElement root = Document(host).rootVisualElement;
+                var search = new TextField("Search") { value = "Card" };
+                var choice = new DropdownField("Sort", new System.Collections.Generic.List<string> { "Number", "Name" }, 0);
+                var list = new ListView
+                {
+                    itemsSource = Enumerable.Range(0, 40).ToList(),
+                    fixedItemHeight = 32,
+                    makeItem = () => new Label(),
+                    bindItem = (element, index) => ((Label)element).text = index.ToString()
+                };
+                list.style.height = 128;
+                string itemId = "a";
+                string activated = null;
+                row = new MobileActionControl("row", "Card A", () => activated = itemId);
+                root.Add(search);
+                root.Add(choice);
+                root.Add(list);
+                root.Add(row.Root);
+                session.RegisterScreen(root, "collection");
+                session.RegisterSearch(search, "search");
+                session.RegisterChoice(choice, "sort");
+                session.RegisterListPosition(list, "list-position", () => "Cards");
+                session.RegisterItem(row, "cards", () => itemId, () => row.Label.text);
+                yield return null;
+                yield return null;
+                session.Refresh();
+
+                Assert.That(session.Native.FindNode("collection/search").role, Is.EqualTo(AccessibilityRole.SearchField));
+                Assert.That(session.Native.FindNode("collection/search").value, Is.EqualTo("Card"));
+                Assert.That(session.TryActivate("collection/search"), Is.True);
+                search.isReadOnly = true;
+                Assert.That(session.TryActivate("collection/search"), Is.False);
+                search.isPasswordField = true;
+                session.Refresh();
+                Assert.That(session.Native.FindNode("collection/search").value, Is.Empty);
+
+                int changed = 0;
+                choice.RegisterValueChangedCallback(_ => changed++);
+                Assert.That(session.TryAdjust("collection/sort", 1), Is.True);
+                Assert.That(choice.index, Is.EqualTo(1));
+                Assert.That(session.TryAdjust("collection/sort", 1), Is.False);
+                Assert.That(changed, Is.EqualTo(1));
+                choice.SetEnabled(false);
+                Assert.That(session.TryAdjust("collection/sort", -1), Is.False);
+
+                ScrollView scroll = list.Q<ScrollView>();
+                float before = scroll.verticalScroller.value;
+                Assert.That(session.TryAdjust("collection/list-position", 1), Is.True);
+                Assert.That(scroll.verticalScroller.value, Is.GreaterThan(before));
+                Assert.That(activated, Is.Null);
+
+                session.Focus("collection/cards/a");
+                itemId = "b";
+                row.SetLabel("Card B");
+                Assert.That(session.TryActivate("collection/cards/a"), Is.False);
+                Assert.That(session.Model.RequestedFocusId, Is.EqualTo("collection/cards/b"));
+                Assert.That(session.TryActivate("collection/cards/b"), Is.True);
+                Assert.That(activated, Is.EqualTo("b"));
+                itemId = null;
+                Assert.That(session.TryActivate("collection/cards/b"), Is.False);
+            }
+            finally
+            {
+                session.Dispose();
+                row?.Dispose();
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ExitModalExposesOnlyExplicitContentAndDismissesThroughItsExistingCallback()
         {
             var host = new GameObject("Accessibility modal fixture");

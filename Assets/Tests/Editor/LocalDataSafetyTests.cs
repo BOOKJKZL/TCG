@@ -277,6 +277,24 @@ public sealed class LocalDiagnosticLogStoreTests
     }
 
     [Test]
+    public void Sanitize_RedactsAndroidLocationsAndStructuredCredentialsWithoutChangingAgain()
+    {
+        const string summary = "work Authorization: Basic B64_TEST_VALUE, " +
+            "{\"refresh_token\":\"JSON_TEST_VALUE with spaces\",\"clientSecret\":\"ESCAPED_TEST_VALUE\\\" tail\"}; " +
+            "accessToken=QUERY_TEST_VALUE&mode=fixture; /storage/emulated/0/PRIVATE_ANDROID_PATH; " +
+            "content://example.documents/PRIVATE_ANDROID_URI; https://example.test/assets/storage/card.zip";
+
+        string safe = LocalDiagnosticLogStore.Sanitize(summary);
+
+        foreach (string marker in new[] { "B64_TEST_VALUE", "JSON_TEST_VALUE", "ESCAPED_TEST_VALUE", "QUERY_TEST_VALUE",
+                     "PRIVATE_ANDROID_PATH", "PRIVATE_ANDROID_URI" })
+            Assert.That(safe, Does.Not.Contain(marker));
+        Assert.That(safe, Does.Contain("mode=fixture"));
+        Assert.That(safe, Does.Contain("https://example.test/assets/storage/card.zip"));
+        Assert.That(LocalDiagnosticLogStore.Sanitize(safe), Is.EqualTo(safe));
+    }
+
+    [Test]
     public void AppendAndExport_ResanitizeTamperedLinesAndRemainLocalOnly()
     {
         var store = Store();
@@ -289,7 +307,8 @@ public sealed class LocalDiagnosticLogStoreTests
                 UtcTicks = now.Ticks,
                 Category = "manual",
                 Code = "RAW",
-                Summary = "password=second bob@example.com"
+                Summary = "{\"password\":\"second secret\"} bob@example.com; " +
+                          "file:///data/user/0/PRIVATE_LOCAL_TOKEN"
             }) + Environment.NewLine);
         string exportPath = Path.Combine(Path.GetDirectoryName(root), Path.GetFileName(root) + ".json");
 
@@ -304,6 +323,7 @@ public sealed class LocalDiagnosticLogStoreTests
             Assert.That(exported, Does.Not.Contain("second"));
             Assert.That(exported, Does.Not.Contain("bob@example.com"));
             Assert.That(exported, Does.Not.Contain("C:\\\\Private"));
+            Assert.That(exported, Does.Not.Contain("PRIVATE_LOCAL_TOKEN"));
         }
         finally
         {

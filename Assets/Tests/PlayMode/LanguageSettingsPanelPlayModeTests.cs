@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Gacha.Application;
+using Gacha.Domain;
 using Gacha.Presentation;
 using NUnit.Framework;
 using UnityEngine;
@@ -125,6 +126,14 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 Assert.That(languages.RequestedContentLanguageId, Is.EqualTo("zh-cn"));
                 Assert.That(languages.UiLanguageId, Is.EqualTo(uiBeforeCardTap));
+                var englishOnly = new UniversalCatalog(
+                    new[] { new LanguageDefinition("en", new Dictionary<string, string> { ["en"] = "English" }) },
+                    null, null, null, null, null, null, null);
+                languages.RefreshContentLanguage(englishOnly);
+                yield return WaitFor(() => page.LanguageStatus.text.Contains("简体中文") &&
+                    page.LanguageStatus.text.Contains("英语"));
+                Assert.That(page.LanguageStatus.text, Is.EqualTo(CardUiText.Format("settings.language.fallback",
+                    CardUiText.Get("language.zh"), CardUiText.Get("language.en"))));
 
                 bool soundBefore = experience.Current.SoundEnabled;
                 yield return ScrollToAndTap(page, page.SoundAction);
@@ -159,7 +168,7 @@ namespace Gacha.Tests.PlayMode
             finally
             {
                 languages.SelectUiLanguage(originalUi);
-                languages.SelectContentLanguage(originalCard, null);
+                languages.SelectContentLanguage(originalCard, ApplicationServices.Catalog?.Catalog);
                 experience.SetSoundEnabled(originalExperience.SoundEnabled);
                 experience.SetReduceMotion(originalExperience.ReduceMotion);
                 experience.SetHapticsEnabled(originalExperience.HapticsEnabled);
@@ -302,6 +311,9 @@ namespace Gacha.Tests.PlayMode
                 importCompletion(new MobileSettingsOperationResult(true, path: secret));
                 yield return null;
                 Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.True);
+                Assert.That(page.RecoveryPreview.text, Does.Contain(CardUiText.Get("language.ja")));
+                Assert.That(page.RecoveryPreview.text, Does.Contain(CardUiText.Get("language.zh")));
+                Assert.That(page.RecoveryPreview.text, Does.Not.Contain("zh-cn"));
                 AssertPlayerTextDoesNotContain(page, secret);
 
                 yield return ScrollToAndTap(page, page.ConfirmImportAction);

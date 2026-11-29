@@ -32,6 +32,27 @@ namespace Gacha.Presentation
                 () => action.IsLoading, action.TryActivate));
         }
 
+        public void Toggle(string id, MobileActionControl action) =>
+            registrations.Add(MobileAccessibility.RegisterToggle(action, id));
+
+        public void Toggle(string id, Toggle field) =>
+            registrations.Add(MobileAccessibility.RegisterToggle(field, id, () => field.label));
+
+        public void Search(string id, TextField field) =>
+            registrations.Add(MobileAccessibility.RegisterSearch(field, id));
+
+        public void Choice(string id, DropdownField field) =>
+            registrations.Add(MobileAccessibility.RegisterChoice(field, id));
+
+        public void ListPosition(string id, ListView list, Func<string> label) =>
+            registrations.Add(MobileAccessibility.RegisterListPosition(list, id, label));
+
+        public void Sheet(string id, MobileSheetPresenter sheet, Func<bool> dismiss)
+        {
+            registrations.Add(MobileAccessibility.RegisterModal(sheet.Root, id, () => sheet.IsVisible, dismiss));
+            Text("title", sheet.Title, true);
+        }
+
         public void Confirmation(string id, MobileConfirmationPresenter confirmation)
         {
             registrations.Add(MobileAccessibility.RegisterModal(confirmation.Root, id,
@@ -43,7 +64,7 @@ namespace Gacha.Presentation
             Action("cancel", confirmation.Cancel);
         }
 
-        private void Navigation(MobilePrimaryNavigation navigation)
+        public void Navigation(MobilePrimaryNavigation navigation)
         {
             Action("navigation/home", navigation.GetAction(MobileDestination.Home));
             Action("navigation/gacha", navigation.GetAction(MobileDestination.Gacha));

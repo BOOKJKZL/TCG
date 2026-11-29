@@ -575,7 +575,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That((string)GetProperty(controller, "CurrentStage"), Is.EqualTo("Selection"));
                 Assert.That((string)GetProperty(controller, "FrozenContentLanguageId"), Is.Null);
                 Assert.That((bool)GetProperty(controller, "IsConfirmationVisible"), Is.True);
-                Assert.That(document.rootVisualElement.Q<Label>("sheet-body").text, Does.Contain("ja"));
+                Assert.That(document.rootVisualElement.Q<Label>("sheet-body").text, Does.Contain(CardUiText.Get("language.ja")));
+                Assert.That(document.rootVisualElement.Q<Label>("sheet-body").text, Does.Not.Contain("Card language: ja"));
                 yield return null;
                 SendTap(confirmation.Confirm.Root);
                 yield return null;
@@ -601,6 +602,10 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 InvokePrivate(controller, "ShowSelectionPage");
                 yield return null;
+                string japanese = CardUiText.Get("language.ja");
+                var history = document.rootVisualElement.Q<VisualElement>("opening-history");
+                Assert.That(history.Children().OfType<Label>().Any(row => row.text.EndsWith(japanese)), Is.True);
+                Assert.That(document.rootVisualElement.Q<Label>("opening-statistics").text, Does.Contain(japanese));
 
                 int neoIndex = productList.itemsSource.Cast<ProductDefinition>()
                     .Select((product, index) => new { product, index })

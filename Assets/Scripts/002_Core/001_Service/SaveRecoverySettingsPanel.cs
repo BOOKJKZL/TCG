@@ -291,8 +291,8 @@ public sealed class SaveRecoverySettingsPanel : MonoBehaviour
             preview.TotalCardCount,
             preview.TotalProductsOpened,
             preview.HistoryCount,
-            preview.UiLanguageId,
-            preview.ContentLanguageId);
+            CardUiText.LanguageName(preview.UiLanguageId),
+            CardUiText.LanguageName(preview.ContentLanguageId));
     }
 
     private void SetBusy(bool busy)

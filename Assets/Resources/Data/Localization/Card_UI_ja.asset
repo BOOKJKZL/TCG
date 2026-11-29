@@ -782,7 +782,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428320
-    m_Localized: "\u30AD\u30E5\u30FC\u306E\u5FA9\u5143\u8B66\u544A: {0}"
+    m_Localized: "保存したダウンロードキューの内容が変わっている場合があります。選択したパックを確認してください。"
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428321
@@ -869,7 +869,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428341
-    m_Localized: "\u5FA9\u5143\u3092\u7D9A\u884C\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u73FE\u5728\u306E\u9032\u884C\u5EA6\u306F\u5909\u66F4\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002"
+    m_Localized: "\u5FA9\u5143\u3092\u5B8C\u4E86\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u30D5\u30A1\u30A4\u30EB\u306F\u4FDD\u7BA1\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428342
@@ -1263,7 +1263,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 174172389302251533
-    m_Localized: "\u5FA9\u5143\u3092\u7D9A\u884C\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u73FE\u5728\u306E\u9032\u884C\u5EA6\u306F\u5909\u66F4\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002"
+    m_Localized: "\u5FA9\u5143\u3092\u5B8C\u4E86\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u30D5\u30A1\u30A4\u30EB\u306F\u4FDD\u7BA1\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
     m_Metadata:
       m_Items: []
   - m_Id: 174172389302251534
@@ -1319,7 +1319,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445826
-    m_Localized: "匿名化された診断はこの端末だけに保存されます。書き出しと消去は自分で選べます。"
+    m_Localized: "認証情報などを除いた診断ログはこの端末だけに保存されます。書き出しと消去は自分で選べます。"
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445827
@@ -1343,11 +1343,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445832
-    m_Localized: "管理対象で匿名化済みの診断ログだけが含まれます。"
+    m_Localized: "管理対象の診断ログのうち、認証情報などを除いたものだけが含まれます。"
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445833
-    m_Localized: "匿名化された診断を書き出しました。"
+    m_Localized: "認証情報などを除いた診断ログを書き出しました。"
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445834

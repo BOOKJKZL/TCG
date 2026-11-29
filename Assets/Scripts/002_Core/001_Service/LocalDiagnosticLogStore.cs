@@ -41,7 +41,8 @@ public sealed class LocalDiagnosticLogStore
         @"^diagnostic-(?<date>\d{8})-(?<segment>\d{3})\.jsonl$",
         RegexOptions.CultureInvariant);
     private static readonly Regex UnsafeField = new Regex(
-        @"(?i)\b(token|password|secret|api[_-]?key|access[_-]?key|authorization)\b\s*[:=]\s*[^\s,;]+",
+        @"(?ix)(?<field>\b(?:access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|client[_-]?secret|secret|api[_-]?key|access[_-]?key|(?:proxy[_-]?)?authorization)\b[""']?\s*[:=]\s*)
+           (?:\[redacted\]|""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|(?:basic|bearer)\s+(?:\[redacted\]|[A-Z0-9._~+\-/]+=*)|[^\s,;&}""'<>]+)",
         RegexOptions.CultureInvariant);
     private static readonly Regex BearerValue = new Regex(
         @"(?i)\bbearer\s+[A-Za-z0-9._~+\-/]+=*",
@@ -51,6 +52,9 @@ public sealed class LocalDiagnosticLogStore
         RegexOptions.CultureInvariant);
     private static readonly Regex AbsolutePath = new Regex(
         "(?i)(?<![A-Z0-9])(?:[A-Z]:[\\\\/]|\\\\\\\\)[^\\r\\n\\t\\\"'<>|]+",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex AndroidLocalLocation = new Regex(
+        @"(?i)(?:file://|content://|(?<![\w:/])/(?:data|storage|sdcard|mnt)/)[^\r\n\t""'<>|,;]+",
         RegexOptions.CultureInvariant);
     private static readonly Regex SafeIdentifier = new Regex(
         @"[^A-Za-z0-9_.\-]",
@@ -183,9 +187,10 @@ public sealed class LocalDiagnosticLogStore
         string safe = summary ?? string.Empty;
         safe = safe.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
         safe = BearerValue.Replace(safe, "Bearer [redacted]");
-        safe = UnsafeField.Replace(safe, match => match.Groups[1].Value + "=[redacted]");
+        safe = UnsafeField.Replace(safe, match => match.Groups["field"].Value + "[redacted]");
         safe = EmailAddress.Replace(safe, "[redacted-email]");
         safe = AbsolutePath.Replace(safe, "[redacted-path]");
+        safe = AndroidLocalLocation.Replace(safe, "[redacted-path]");
         safe = Regex.Replace(safe, @"\s{2,}", " ").Trim();
         if (safe.Length > MaximumSummaryCharacters)
             safe = safe.Substring(0, MaximumSummaryCharacters);

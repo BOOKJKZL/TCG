@@ -68,6 +68,38 @@ public sealed class MobileAccessibilityTests
     }
 
     [Test]
+    public void RetiredVirtualRowRestoresFocusWithinItsOwnList()
+    {
+        var model = new MobileAccessibilityModel();
+        var layers = new[] { Layer("collection", null, true, 1) };
+        var title = Node("collection/title", "collection");
+        var previous = Node("collection/cards/a", "collection");
+        previous.ItemGroupId = "cards";
+        model.Update(layers, new[] { title, previous });
+        model.RememberFocus(previous.Id);
+
+        var next = Node("collection/cards/b", "collection");
+        next.ItemGroupId = "cards";
+        Assert.That(model.Update(layers, new[] { title, next }), Is.False);
+        Assert.That(model.RequestedFocusId, Is.EqualTo(next.Id));
+        Assert.That(model.Contains(previous.Id), Is.False);
+        model.Update(layers, new[] { title, next });
+        Assert.That(model.RequestedFocusId, Is.Null);
+    }
+
+    [Test]
+    public void ChoicesAndScrollPagesRespectTheirLiveBoundaries()
+    {
+        Assert.That(MobileAccessibilityAdjustment.ChoiceIndex(-1, 3, 1), Is.Zero);
+        Assert.That(MobileAccessibilityAdjustment.ChoiceIndex(1, 3, 1), Is.EqualTo(2));
+        Assert.That(MobileAccessibilityAdjustment.ChoiceIndex(2, 3, 1), Is.EqualTo(2));
+        Assert.That(MobileAccessibilityAdjustment.ChoiceIndex(0, 3, -1), Is.Zero);
+        Assert.That(MobileAccessibilityAdjustment.ScrollPage(50, 0, 120, 90, 1), Is.EqualTo(120));
+        Assert.That(MobileAccessibilityAdjustment.ScrollPage(50, 0, 120, 90, -1), Is.Zero);
+        Assert.That(MobileAccessibilityAdjustment.ScrollPage(50, 0, 120, float.NaN, 1), Is.EqualTo(50));
+    }
+
+    [Test]
     public void ScreenFrameInvertsMeasuredScaleAndOffsetWithoutTreatingPanelUnitsAsPixels()
     {
         bool valid = MobileAccessibilityGeometry.TryScreenFrame(new Rect(56, 100, 100, 30),
