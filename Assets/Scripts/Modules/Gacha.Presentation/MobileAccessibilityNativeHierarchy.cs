@@ -76,7 +76,6 @@ namespace Gacha.Presentation
                     node.selected += binding.Selected;
                     node.dismissed += binding.Dismissed;
                     node.focusChanged += binding.Focus;
-                    node.frameGetter = () => disposed ? Rect.zero : frame(id);
                     nodes.Add(id, binding);
                     changed = true;
                 }
@@ -104,6 +103,7 @@ namespace Gacha.Presentation
                         target.decremented += binding.Decrement;
                     }
                 }
+                // Publish bounds here so a native reader can query them without running Unity layout code.
                 Rect currentFrame = frame(data.Id);
                 bool hasFrame = currentFrame.width > 0f && currentFrame.height > 0f;
                 changed |= target.label != data.Label || target.value != (data.Value ?? string.Empty) ||
@@ -172,7 +172,6 @@ namespace Gacha.Presentation
                 binding.Node.incremented -= binding.Increment;
                 binding.Node.decremented -= binding.Decrement;
             }
-            binding.Node.frameGetter = null;
             Hierarchy.RemoveNode(binding.Node);
             nodes.Remove(id);
         }

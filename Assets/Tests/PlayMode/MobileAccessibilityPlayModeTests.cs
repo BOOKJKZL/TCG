@@ -228,9 +228,16 @@ namespace Gacha.Tests.PlayMode
                 session.Refresh();
                 Assert.That(session.Model.Contains("settings/paragraph"), Is.True, "Offscreen is not hidden.");
                 Assert.That(scroll.scrollOffset.y, Is.EqualTo(0f));
+                AccessibilityNode paragraph = session.Native.FindNode("settings/paragraph");
+                Assert.That(paragraph.frameGetter, Is.Null, "Native readers must query published bounds.");
+                Rect frameBeforeScroll = paragraph.frame;
                 session.Focus("settings/paragraph");
                 yield return null;
                 Assert.That(scroll.scrollOffset.y, Is.GreaterThan(0f));
+                session.Refresh();
+                Assert.That(session.Native.FindNode("settings/paragraph"), Is.SameAs(paragraph));
+                Assert.That(paragraph.frame, Is.EqualTo(label.worldBound));
+                Assert.That(paragraph.frame.yMin, Is.LessThan(frameBeforeScroll.yMin));
                 Assert.That(session.TryActivate("settings/paragraph"), Is.False, "Reading cannot trigger a business action.");
                 label.style.display = DisplayStyle.None;
                 yield return null;
