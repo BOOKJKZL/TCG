@@ -1,6 +1,9 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using UnityEngine.Android;
+#endif
 
 namespace Gacha.Presentation
 {
@@ -731,13 +734,20 @@ namespace Gacha.Presentation
     public sealed class MobileSheetPresenter : IDisposable
     {
         private readonly UiToolkitSafeAreaBinding safeAreaBinding;
+        private readonly TextField keyboardInput;
         private IVisualElementScheduledItem animation;
         private VisualElement previousFocus;
+        private float keyboardOcclusion;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private IVisualElementScheduledItem keyboardPoll;
+        private bool keyboardSamplePending;
+#endif
         private int animationGeneration;
         private bool disposed;
 
-        public MobileSheetPresenter(string name = "mobile-sheet")
+        public MobileSheetPresenter(string name = "mobile-sheet", TextField keyboardInput = null)
         {
+            this.keyboardInput = keyboardInput;
             Root = MobileGameDesignSystem.CloneTemplateRoot(
                 "UI/Mobile/MobileSheet",
                 "mobile-sheet");
@@ -755,6 +765,8 @@ namespace Gacha.Presentation
             safeAreaBinding = UiToolkitSafeArea.Attach(SafeArea, MobileUiTokens.SpaceMd);
             Scrim.RegisterCallback<PointerUpEvent>(OnScrimPointerUp);
             Root.RegisterCallback<FocusOutEvent>(OnFocusOut);
+            if (keyboardInput != null)
+                Scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(RevealKeyboardInput);
             HideImmediately();
         }
 
@@ -790,6 +802,10 @@ namespace Gacha.Presentation
             Root.style.opacity = 1f;
             Panel.focusable = true;
             Panel.Focus();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (keyboardInput != null && keyboardPoll == null)
+                keyboardPoll = Root.schedule.Execute(SampleAndroidKeyboard).Every(80);
+#endif
             if (UIFeedbackService.ReduceMotion)
             {
                 Panel.style.translate = new Translate(0f, 0f, 0f);
@@ -812,6 +828,7 @@ namespace Gacha.Presentation
             if (disposed)
                 return;
             int generation = BeginAnimation();
+            ResetKeyboardOcclusion();
             if (!IsVisible || UIFeedbackService.ReduceMotion)
             {
                 SetHiddenVisuals();
@@ -836,9 +853,82 @@ namespace Gacha.Presentation
         public void HideImmediately()
         {
             BeginAnimation();
+            ResetKeyboardOcclusion();
             SetHiddenVisuals();
             RestoreFocus();
         }
+
+        private void ApplyKeyboardOcclusion(float fraction)
+        {
+            fraction = Mathf.Clamp01(fraction);
+            if (Mathf.Approximately(keyboardOcclusion, fraction))
+                return;
+            keyboardOcclusion = fraction;
+            SafeArea.style.bottom = fraction > 0f
+                ? new StyleLength(Length.Percent(fraction * 100f))
+                : new StyleLength(StyleKeyword.Null);
+        }
+
+        private void ResetKeyboardOcclusion()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            keyboardPoll?.Pause();
+            keyboardPoll = null;
+#endif
+            ApplyKeyboardOcclusion(0f);
+        }
+
+        private void RevealKeyboardInput(GeometryChangedEvent evt)
+        {
+            if (IsVisible && keyboardOcclusion > 0f && HasKeyboardInputFocus())
+                Scroll.ScrollTo(keyboardInput);
+        }
+
+        private bool HasKeyboardInputFocus()
+        {
+            var focus = Root.panel?.focusController?.focusedElement as VisualElement;
+            return focus != null && (focus == keyboardInput || keyboardInput.Contains(focus));
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private void SampleAndroidKeyboard()
+        {
+            if (keyboardSamplePending || (keyboardOcclusion <= 0f && !HasKeyboardInputFocus()))
+                return;
+            keyboardSamplePending = true;
+            int generation = animationGeneration;
+            bool keyboardVisible = TouchScreenKeyboard.visible;
+            AndroidApplication.InvokeOnUIThread(() =>
+            {
+                float fraction = 0f;
+                string failure = null;
+                try
+                {
+                    var player = AndroidApplication.unityPlayer;
+                    using var view = player?.Call<AndroidJavaObject>("getSurfaceView");
+                    using var bridge = new AndroidJavaClass("com.personal.universalgacha.KeyboardOcclusion");
+                    fraction = bridge.CallStatic<float>("read", AndroidApplication.currentActivity, view, keyboardVisible);
+                }
+                catch (AndroidJavaException exception)
+                {
+                    failure = exception.Message;
+                }
+                AndroidApplication.InvokeOnUnityMainThread(() =>
+                {
+                    keyboardSamplePending = false;
+                    if (disposed || !IsVisible || generation != animationGeneration)
+                        return;
+                    if (failure != null)
+                    {
+                        ResetKeyboardOcclusion();
+                        Debug.LogWarning("Could not measure the Android keyboard overlap: " + failure);
+                        return;
+                    }
+                    ApplyKeyboardOcclusion(fraction);
+                });
+            });
+        }
+#endif
 
         private void SetHiddenVisuals()
         {
@@ -856,6 +946,8 @@ namespace Gacha.Presentation
             disposed = true;
             Scrim.UnregisterCallback<PointerUpEvent>(OnScrimPointerUp);
             Root.UnregisterCallback<FocusOutEvent>(OnFocusOut);
+            if (keyboardInput != null)
+                Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(RevealKeyboardInput);
             safeAreaBinding.Dispose();
             MobileTypography.Unbind(Root, MobileTypographyProfiles.Shared);
         }

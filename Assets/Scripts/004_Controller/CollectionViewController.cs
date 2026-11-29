@@ -469,7 +469,7 @@ public sealed class CollectionViewController : MonoBehaviour
         QueryVisualElements();
         typography = MobileTypography.Bind(body, MobileTypographyProfiles.Collection);
         filterPanel.RemoveFromHierarchy();
-        filterSheet = new MobileSheetPresenter("collection-filter-sheet");
+        filterSheet = new MobileSheetPresenter("collection-filter-sheet", searchField);
         filterSheet.Root.AddToClassList("collection-filter-sheet");
         filterSheet.DismissRequested += () => filterSheet.Hide();
         filterSheet.Content.Add(filterPanel);
@@ -1526,7 +1526,7 @@ public sealed class CollectionViewController : MonoBehaviour
 
     private void OnCardUiTextChanged()
     {
-        if (!destroyed && shellInitialized)
+        if (!destroyed && shellInitialized && ApplicationServices.IsConfigured)
             RefreshLocalizedChrome(true);
     }
 

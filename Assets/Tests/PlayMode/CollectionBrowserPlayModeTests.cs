@@ -338,6 +338,49 @@ namespace Gacha.Tests.PlayMode
                 VisualElement filterPanel = pageRoot.Q<VisualElement>("collection-filter-sheet")
                     .Q<VisualElement>("sheet-panel");
                 AssertContained(filterSafeContent, filterPanel.worldBound, "collection filter panel");
+                var search = pageRoot.Q<TextField>("card-search");
+                var searchInput = search.Q(className: TextField.inputUssClassName) ?? search;
+                searchInput.Focus();
+                yield return null;
+                MethodInfo applyKeyboardOcclusion = filterSheet.GetType().GetMethod(
+                    "ApplyKeyboardOcclusion", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(applyKeyboardOcclusion, Is.Not.Null);
+                Rect originalKeyboardArea = filterSafeArea.worldBound;
+                const float startingOcclusion = 0.78f;
+                applyKeyboardOcclusion.Invoke(filterSheet, new object[] { startingOcclusion });
+                yield return null;
+                yield return null;
+                ScrollView filterScroll = filterSheet.Scroll;
+                float keyboardTopBeforeResize = originalKeyboardArea.yMax - filterSheet.Root.worldBound.height * startingOcclusion;
+                string layout = $"root={filterSheet.Root.worldBound}; original={originalKeyboardArea}; " +
+                    $"safe={filterSafeArea.worldBound}; panel={filterPanel.worldBound}; viewport={filterScroll.contentViewport.worldBound}; " +
+                    $"content={filterScroll.contentContainer.worldBound}; bottom={filterSafeArea.style.bottom}; " +
+                    $"scrollLimit={filterScroll.verticalScroller.highValue}";
+                Assert.That(filterSafeArea.worldBound.yMax, Is.EqualTo(keyboardTopBeforeResize).Within(2f), layout);
+                filterScroll.verticalScroller.value = filterScroll.verticalScroller.highValue;
+                yield return null;
+                Assert.That(search.worldBound.yMin, Is.LessThan(filterScroll.contentViewport.worldBound.yMin),
+                    $"The test must scroll the focused search field offscreen before the viewport changes. {layout}; " +
+                    $"scrollOffset={filterScroll.scrollOffset}; search={search.worldBound}");
+
+                const float coveredFraction = 0.70f;
+                applyKeyboardOcclusion.Invoke(filterSheet, new object[] { coveredFraction });
+                yield return null;
+                yield return null;
+                float keyboardTop = originalKeyboardArea.yMax - filterSheet.Root.worldBound.height * coveredFraction;
+                Assert.That(filterPanel.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 1f));
+                Assert.That(filterScroll.verticalScroller.highValue, Is.GreaterThan(0f),
+                    "The shortened filter sheet must still be scrollable.");
+                AssertContained(filterScroll.contentViewport.worldBound, search.worldBound,
+                    "focused search field above the keyboard");
+                var focused = pageRoot.panel.focusController.focusedElement as VisualElement;
+                Assert.That(focused == search || (focused != null && search.Contains(focused)), Is.True,
+                    "The inset must preserve the existing text focus.");
+                applyKeyboardOcclusion.Invoke(filterSheet, new object[] { 0f });
+                yield return null;
+                yield return null;
+                Assert.That(filterSafeArea.worldBound.yMax, Is.EqualTo(originalKeyboardArea.yMax).Within(1f));
+
                 VisualElement owned = pageRoot.Q<VisualElement>("owned-only-button");
                 SendTap(owned);
                 yield return null;
