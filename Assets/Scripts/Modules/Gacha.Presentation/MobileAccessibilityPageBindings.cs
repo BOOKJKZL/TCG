@@ -47,6 +47,9 @@ namespace Gacha.Presentation
         public void ListPosition(string id, ListView list, Func<string> label) =>
             registrations.Add(MobileAccessibility.RegisterListPosition(list, id, label));
 
+        public void ScrollPosition(string id, ScrollView scroll, Func<string> label) =>
+            registrations.Add(MobileAccessibility.RegisterScrollPosition(scroll, id, label));
+
         public void Sheet(string id, MobileSheetPresenter sheet, Func<bool> dismiss)
         {
             registrations.Add(MobileAccessibility.RegisterModal(sheet.Root, id, () => sheet.IsVisible, dismiss));

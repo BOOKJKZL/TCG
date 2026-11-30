@@ -548,10 +548,14 @@ namespace Gacha.Tests.PlayMode
                 Assert.That((bool)GetProperty(controller, "IsSummaryVisible"), Is.True);
                 Assert.That((bool)GetProperty(controller, "AreRevealParticlesRunning"), Is.False);
                 Assert.That(cues, Does.Contain(FeedbackCue.CollectionNew));
+                var accessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                AssertSummaryReadingOrder(document.rootVisualElement, accessibility, openedCardCount);
                 ApplicationServices.Languages.SelectUiLanguage("zh");
                 yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("summary-title").text == "开包完成", "Chinese summary title");
                 Assert.That(document.rootVisualElement.Q<Label>("summary-title").text, Is.EqualTo("开包完成"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-metadata").text, Does.Contain("张卡牌"));
+                AssertSummaryReadingOrder(document.rootVisualElement, accessibility, openedCardCount);
                 ApplicationServices.Languages.SelectUiLanguage("en");
                 yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("summary-title").text == "Pack complete", "English summary title");
                 Assert.That(document.rootVisualElement.Q<Label>("summary-title").text, Is.EqualTo("Pack complete"));
@@ -693,6 +697,7 @@ namespace Gacha.Tests.PlayMode
                     Is.EqualTo("Batch complete"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-metadata").text,
                     Does.Contain("10 packs").And.Contain("110 cards"));
+                AssertSummaryReadingOrder(document.rootVisualElement, accessibility, 110);
                 Assert.That((int)GetProperty(controller, "RecentHistoryCount"), Is.EqualTo(4));
                 Assert.That(document.rootVisualElement.Q<Label>("opening-statistics").text,
                     Does.Contain("13 packs").And.Contain("137 cards"));
@@ -705,6 +710,10 @@ namespace Gacha.Tests.PlayMode
 
                 InvokePrivate(controller, "ShowSelectionPage");
                 yield return null;
+                accessibility.Refresh();
+                Assert.That(accessibility.Model.Nodes.Any(node =>
+                    node.Id.StartsWith("gacha/summary-card/", StringComparison.Ordinal)), Is.False);
+                Assert.That(document.rootVisualElement.Q<ScrollView>("summary-list").childCount, Is.Zero);
                 int productsBeforeMalformedCommit = store.ProductsOpened;
                 store.ReturnMismatchedAwardsOnce = true;
                 Assert.That(InvokeBool(controller, "PrepareSelectedProduct"), Is.True);
@@ -945,6 +954,32 @@ namespace Gacha.Tests.PlayMode
                     originalHaptics,
                     originalAnimationSpeed,
                     originalSound);
+            }
+        }
+
+        private static void AssertSummaryReadingOrder(VisualElement root, MobileAccessibilitySession accessibility, int expectedCount)
+        {
+            accessibility.Refresh();
+            MobileAccessibilityNodeData[] nodes = accessibility.Model.Nodes.ToArray();
+            MobileAccessibilityNodeData[] cards = nodes.Where(node =>
+                node.Id.StartsWith("gacha/summary-card/", StringComparison.Ordinal)).ToArray();
+            Assert.That(cards, Has.Length.EqualTo(expectedCount));
+            int summary = Array.FindIndex(nodes, node => node.Id == "gacha/summary-metadata");
+            int openAgain = Array.FindIndex(nodes, node => node.Id == "gacha/open-again");
+            Assert.That(summary, Is.GreaterThanOrEqualTo(0).And.LessThan(Array.IndexOf(nodes, cards[0])));
+            Assert.That(openAgain, Is.GreaterThan(Array.IndexOf(nodes, cards[^1])));
+            VisualElement[] rows = root.Q<ScrollView>("summary-list").Children().ToArray();
+            for (int index = 0; index < cards.Length; index++)
+            {
+                VisualElement row = rows[index];
+                string name = row.Q<Label>(className: "gacha-summary-row__name").text;
+                string metadata = row.Q<Label>(className: "gacha-summary-row__metadata").text;
+                Label badge = row.Q<Label>(className: "gacha-summary-row__badge");
+                string expected = badge.ClassListContains("is-new") ? $"{name}. {metadata}. {badge.text}" : $"{name}. {metadata}";
+                Assert.That(cards[index].Id, Is.EqualTo($"gacha/summary-card/{index}"));
+                Assert.That(cards[index].Label, Is.EqualTo(expected));
+                Assert.That(cards[index].Role, Is.EqualTo(MobileAccessibilityRole.Text));
+                Assert.That(cards[index].CanActivate, Is.False);
             }
         }
 

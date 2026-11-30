@@ -18,8 +18,9 @@ namespace Gacha.Presentation
         public static IDisposable RegisterButton(VisualElement root, string semanticId, Func<string> label,
             Func<bool> canActivate, Func<bool> selected, Func<bool> loading, Func<bool> activate, Func<string> value = null) =>
             Session.RegisterButton(root, semanticId, label, canActivate, selected, loading, activate, value);
-        public static IDisposable RegisterText(VisualElement root, string semanticId, Func<string> label, bool heading = false) =>
-            Session.RegisterText(root, semanticId, label, heading);
+        public static IDisposable RegisterText(VisualElement root, string semanticId, Func<string> label,
+            bool heading = false, VisualElement before = null) =>
+            Session.RegisterText(root, semanticId, label, heading, before);
         public static IDisposable RegisterSearch(TextField field, string semanticId) =>
             Session.RegisterSearch(field, semanticId);
         public static IDisposable RegisterChoice(DropdownField field, string semanticId) =>
@@ -31,6 +32,8 @@ namespace Gacha.Presentation
             Session.RegisterToggle(toggle, semanticId, label, itemId, value);
         public static IDisposable RegisterListPosition(ListView list, string semanticId, Func<string> label) =>
             Session.RegisterListPosition(list, semanticId, label);
+        public static IDisposable RegisterScrollPosition(ScrollView scroll, string semanticId, Func<string> label) =>
+            Session.RegisterScrollPosition(scroll, semanticId, label);
         public static IDisposable RegisterItem(MobileActionControl action, string semanticId, Func<string> itemId,
             Func<string> label, Func<string> value = null) =>
             Session.RegisterItem(action, semanticId, itemId, label, value);
@@ -123,9 +126,10 @@ namespace Gacha.Presentation
             return Add(root, semanticId, label, MobileAccessibilityRole.Button, canActivate, selected, loading, activate, value);
         }
 
-        public IDisposable RegisterText(VisualElement root, string semanticId, Func<string> label, bool heading = false) =>
+        public IDisposable RegisterText(VisualElement root, string semanticId, Func<string> label,
+            bool heading = false, VisualElement before = null) =>
             Add(root, semanticId, label, heading ? MobileAccessibilityRole.Heading : MobileAccessibilityRole.Text,
-                null, null, null, null, null);
+                null, null, null, null, null, before: before);
 
         public IDisposable RegisterSearch(TextField field, string semanticId) =>
             Add(field, semanticId, () => field.label, MobileAccessibilityRole.Search,
@@ -157,12 +161,14 @@ namespace Gacha.Presentation
             Add(toggle, semanticId, label, MobileAccessibilityRole.Toggle, () => toggle.enabledInHierarchy,
                 () => toggle.value, null, () => { toggle.value = !toggle.value; return true; }, value, itemId: itemId);
 
-        public IDisposable RegisterListPosition(ListView list, string semanticId, Func<string> label)
+        public IDisposable RegisterListPosition(ListView list, string semanticId, Func<string> label) =>
+            RegisterScrollPosition(list.Q<ScrollView>(), semanticId, label);
+
+        public IDisposable RegisterScrollPosition(ScrollView scroll, string semanticId, Func<string> label)
         {
-            ScrollView scroll = list.Q<ScrollView>();
             Scroller scroller = scroll.verticalScroller;
             return Add(scroller, semanticId, label, MobileAccessibilityRole.Adjustable,
-                () => list.enabledInHierarchy && scroller.highValue > scroller.lowValue, null, null, null,
+                () => scroll.enabledInHierarchy && scroller.highValue > scroller.lowValue, null, null, null,
                 () => MobileAccessibilityAdjustment.ScrollPercentage(scroller.value, scroller.lowValue, scroller.highValue),
                 adjust: direction =>
                 {
@@ -203,14 +209,17 @@ namespace Gacha.Presentation
 
         private IDisposable Add(VisualElement root, string id, Func<string> label, MobileAccessibilityRole role,
             Func<bool> canActivate, Func<bool> selected, Func<bool> loading, Func<bool> activate, Func<string> value,
-            Func<int, bool> adjust = null, Func<string> itemId = null)
+            Func<int, bool> adjust = null, Func<string> itemId = null, VisualElement before = null)
         {
             Validate(root, id);
             var entry = new Registration { Owner = this, Root = root, LocalId = id,
                 Label = label ?? throw new ArgumentNullException(nameof(label)), Role = role, CanActivate = canActivate,
                 Selected = selected, Loading = loading, Activate = activate, Value = value, Adjust = adjust,
                 ItemId = itemId, Attached = root.panel != null };
-            registrations.Add(entry);
+            int index = before == null ? registrations.Count : registrations.FindIndex(candidate => candidate.Root == before);
+            if (index < 0)
+                throw new ArgumentException("The reading-order anchor must already be registered.", nameof(before));
+            registrations.Insert(index, entry);
             root.RegisterCallback<AttachToPanelEvent>(entry.Attach);
             root.RegisterCallback<DetachFromPanelEvent>(entry.Detach);
             try { Refresh(); }

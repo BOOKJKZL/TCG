@@ -140,6 +140,7 @@ public sealed class GachaViewController : MonoBehaviour
     private MobileActionControl errorManageAction;
     private MobileActionControl errorHomeAction;
     private readonly List<MobileActionControl> ruleSourceActions = new List<MobileActionControl>();
+    private readonly List<IDisposable> summaryRowAccessibility = new List<IDisposable>();
 
     private AsyncCardImageView selectedImage;
     private AsyncCardImageView revealImage;
@@ -234,6 +235,7 @@ public sealed class GachaViewController : MonoBehaviour
         destroyed = true;
         accessibility?.Dispose();
         accessibility = null;
+        summaryRowAccessibility.Clear();
         if (productList != null)
             productList.selectionChanged -= OnProductSelectionChanged;
         DisposeRuleSourceActions();
@@ -915,6 +917,7 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility.Action("reveal-all", revealAllAction);
         accessibility.Text("summary-title", summaryTitle, true);
         accessibility.Text("summary-metadata", summaryMetadata);
+        accessibility.ScrollPosition("summary-position", summaryList, () => summaryTitle.text);
         accessibility.Action("open-again", openAgainAction);
         accessibility.Action("summary-products", summaryProductsAction);
         accessibility.Navigation(primaryNavigation);
@@ -1322,9 +1325,9 @@ public sealed class GachaViewController : MonoBehaviour
         revealAnimating = false;
         pageState = GachaPageState.Summary;
         revealStage.style.display = DisplayStyle.None;
-        summaryStage.style.display = DisplayStyle.Flex;
         ApplySummaryText();
         BuildSummaryList();
+        summaryStage.style.display = DisplayStyle.Flex;
         ApplyActionAvailability();
         if (currentBatchOutcome.Inventory.NewPrintingCount > 0)
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
@@ -1334,9 +1337,10 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void BuildSummaryList()
     {
-        summaryList.Clear();
-        foreach (RevealEntry entry in revealEntries)
+        ClearSummaryRows();
+        for (int index = 0; index < revealEntries.Count; index++)
         {
+            RevealEntry entry = revealEntries[index];
             var row = new VisualElement();
             row.AddToClassList("gacha-summary-row");
             var copy = new VisualElement();
@@ -1354,9 +1358,21 @@ public sealed class GachaViewController : MonoBehaviour
             badge.EnableInClassList("is-new", entry.Award.IsNew);
             row.Add(copy);
             row.Add(badge);
+            string rowId = "summary-card/" + index.ToString(CultureInfo.InvariantCulture);
+            summaryRowAccessibility.Add(MobileAccessibility.RegisterText(row, rowId,
+                () => entry.Award.IsNew ? $"{name.text}. {metadata.text}. {badge.text}" : $"{name.text}. {metadata.text}",
+                before: openAgainAction.Root));
             summaryList.Add(row);
             MobileTypography.Bind(row, MobileTypographyProfiles.Gacha);
         }
+    }
+
+    private void ClearSummaryRows()
+    {
+        foreach (IDisposable registration in summaryRowAccessibility)
+            registration.Dispose();
+        summaryRowAccessibility.Clear();
+        summaryList.Clear();
     }
 
     private void ShowSelectionPage()
@@ -1379,6 +1395,7 @@ public sealed class GachaViewController : MonoBehaviour
         packStage.style.display = DisplayStyle.None;
         revealStage.style.display = DisplayStyle.None;
         summaryStage.style.display = DisplayStyle.None;
+        ClearSummaryRows();
         packCarousel?.Reset();
         revealImage?.Unbind();
         if (revealAura != null)
@@ -1567,17 +1584,13 @@ public sealed class GachaViewController : MonoBehaviour
         if (IsSummaryVisible)
         {
             ApplySummaryText();
-            if (!textOnly) BuildSummaryList();
-            else
+            for (int index = 0; index < Math.Min(summaryList.childCount, revealEntries.Count); index++)
             {
-                for (int index = 0; index < Math.Min(summaryList.childCount, revealEntries.Count); index++)
-                {
-                    RevealEntry entry = revealEntries[index];
-                    VisualElement row = summaryList[index];
-                    row.Q<Label>(className: "gacha-summary-row__metadata").text = RevealMetadata(entry.Printing, entry.Award.CurrentCount);
-                    row.Q<Label>(className: "gacha-summary-row__badge").text = entry.Award.IsNew
-                        ? CardUiText.Get("common.badge.new") : $"×{entry.Award.CurrentCount}";
-                }
+                RevealEntry entry = revealEntries[index];
+                VisualElement row = summaryList[index];
+                row.Q<Label>(className: "gacha-summary-row__metadata").text = RevealMetadata(entry.Printing, entry.Award.CurrentCount);
+                row.Q<Label>(className: "gacha-summary-row__badge").text = entry.Award.IsNew
+                    ? CardUiText.Get("common.badge.new") : $"×{entry.Award.CurrentCount}";
             }
         }
         if (packStage.resolvedStyle.display == DisplayStyle.Flex)
