@@ -28,8 +28,7 @@
     padding-bottom: 12px;
 }
 
-.pokedex-page .pokedex-list,
-.pokedex-page .pokedex-card-list {
+.pokedex-detail .pokedex-card-list {
     height: 420px;
     min-height: 240px;
     flex-shrink: 0;

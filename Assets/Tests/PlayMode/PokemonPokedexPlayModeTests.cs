@@ -162,6 +162,9 @@ namespace Gacha.Tests.PlayMode
                 while (speciesList.Q<VisualElement>(className: "pokedex-species-tile") == null &&
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
+                VisualElement listPage = pageRoot.Q<VisualElement>("pokedex-list-page");
+                Assert.That(speciesList.worldBound.yMax, Is.EqualTo(listPage.worldBound.yMax).Within(2f),
+                    "The species list fills the available page below the filters and owns its vertical scroll.");
                 VisualElement[] tiles = speciesList.Query<VisualElement>(className: "pokedex-species-tile")
                     .ToList()
                     .Where(tile => !tile.ClassListContains("is-hidden") && tile.worldBound.height > 0f)
