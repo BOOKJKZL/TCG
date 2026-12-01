@@ -2283,8 +2283,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   fadeOverlay: {fileID: 1996911389}
-  fadeDuration: 0.5
-  delayBeforeFadeIn: 1.5
+  fadeDuration: 0.12
+  delayBeforeFadeIn: 0
 --- !u!1 &1824290409
 GameObject:
   m_ObjectHideFlags: 0
