@@ -33,6 +33,83 @@
     background-color: var(--home-aura-inner);
 }
 
+.content-management.collection-theme .content-package-row.is-selected {
+    border-color: var(--home-accent);
+    background-color: var(--home-selected);
+}
+
+.content-package-row__identity {
+    flex-grow: 1;
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+}
+
+.content-package-cover {
+    position: relative;
+    flex-shrink: 0;
+    width: 66px;
+    height: 92px;
+    margin-right: 14px;
+    overflow: hidden;
+    border-width: 1px;
+    border-radius: 8px;
+    border-color: var(--home-foil-border);
+    background-color: var(--home-foil);
+    background-image: url("../Resources/Gacha/Themes/gallery-pack.png");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.content-package-cover .async-card-image {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    background-color: var(--home-foil);
+    opacity: 0;
+}
+
+.content-package-cover .async-card-image.is-ready {
+    opacity: 1;
+}
+
+.content-download-preview {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 14px;
+    flex-direction: row;
+    align-items: flex-start;
+    background-color: var(--home-aura-outer);
+}
+
+.content-download-preview.is-visible {
+    display: flex;
+}
+
+.content-download-preview__copy {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.content-download-preview .mobile-sheet__body {
+    margin-top: 0;
+}
+
+.content-download-preview__caption {
+    color: var(--home-accent-ink);
+}
+
+.content-download-preview__name {
+    color: var(--home-text);
+    -unity-font-style: bold;
+}
+
 .content-download-confirmation__details {
     display: none;
 }
@@ -73,6 +150,11 @@
     flex-basis: 0;
     color: var(--home-secondary);
     -unity-text-align: upper-right;
+}
+
+#download-confirmation-pack .content-download-confirmation__value {
+    color: var(--home-text);
+    -unity-font-style: bold;
 }
 
 #download-confirmation-network {

@@ -1452,6 +1452,22 @@ MonoBehaviour:
     m_Localized: "\u5F53\u524D\u7F51\u7EDC"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445885
+    m_Localized: "可下载 {0} 个内容包。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445886
+    m_Localized: "离线模式 · 正在显示上次验证通过的目录中的 {0} 个内容包。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445887
+    m_Localized: "可用内容包：{0}，但无法更新离线目录缓存。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445888
+    m_Localized: "已选系列"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -428,16 +428,14 @@ namespace Gacha.Tests.PlayMode
                 remove.Focus();
                 yield return null;
                 Color unavailableColor = unavailableRemoveLabel.resolvedStyle.color;
-                // A danger action keeps its stable red root; disabled text uses error-surface,
-                // not the secondary text intended for neutral action backgrounds.
-                Assert.That(unavailableColor.r, Is.EqualTo(1f).Within(0.02f));
-                Assert.That(unavailableColor.g, Is.EqualTo(240f / 255f).Within(0.02f));
-                Assert.That(unavailableColor.b, Is.EqualTo(241f / 255f).Within(0.02f));
+                Assert.That(unavailableColor.r, Is.EqualTo(85f / 255f).Within(0.02f));
+                Assert.That(unavailableColor.g, Is.EqualTo(97f / 255f).Within(0.02f));
+                Assert.That(unavailableColor.b, Is.EqualTo(112f / 255f).Within(0.02f));
                 Assert.That(unavailableColor.a, Is.EqualTo(1f).Within(0.02f),
                     "Focused unavailable actions must retain disabled visual semantics.");
                 Assert.That(unavailableRemoveLabel.resolvedStyle.unityFontStyleAndWeight, Is.EqualTo(FontStyle.Normal));
                 Assert.That(unavailableRemoveLabel.resolvedStyle.borderBottomColor.a, Is.Zero);
-                Assert.That(remove.resolvedStyle.backgroundColor.r, Is.EqualTo(180f / 255f).Within(0.02f));
+                Assert.That(remove.resolvedStyle.backgroundColor.r, Is.EqualTo(218f / 255f).Within(0.02f));
                 ScrollView packageScroll = document.rootVisualElement.Q<ListView>("package-list").Q<ScrollView>();
                 Assert.That(packageScroll, Is.Not.Null);
                 packageScroll.ScrollTo(pause);
@@ -744,6 +742,136 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ContentScene_RescalesDownloadDetailsAndHeaderBack()
+        {
+            const string longPackageName = "Genetic Apex archive with complete reference card artwork and historical rule data";
+            var fontScale = new TestFontScaleSource();
+            using IDisposable fontScaleOverride = MobileTypography.OverrideSourceForTests(fontScale);
+            var lifecycle = new Lifecycle();
+            var factory = new OperationFactory(lifecycle);
+            var network = new Network();
+            ContentManagementController.CatalogProviderOverride = new CatalogProvider(
+                CreateCatalog(successDisplayName: longPackageName, singlePackage: true));
+            ContentManagementController.OperationFactoryOverride = factory;
+            ContentManagementController.LifecycleOverride = lifecycle;
+            ContentManagementController.DownloadPolicyOverride = Policy(network);
+            ContentManagementController.QueueStateStoreOverride = new QueueStateStore();
+            string originalLanguage = ApplicationServices.Languages?.UiLanguageId;
+            try
+            {
+                ApplicationServices.Languages?.SelectUiLanguage("en");
+                yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
+                var controller = UnityEngine.Object.FindFirstObjectByType<ContentManagementController>();
+                Assert.That(controller, Is.Not.Null);
+                float deadline = Time.realtimeSinceStartup + 5f;
+                while (!controller.IsReady && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                Assert.That(controller.IsReady, Is.True, controller.InitializationError);
+
+                UIDocument document = controller.GetComponent<UIDocument>();
+                VisualElement page = document.rootVisualElement.Q("content-management");
+                var viewport = new VisualElement();
+                viewport.style.width = 720f;
+                viewport.style.height = 1600f;
+                document.rootVisualElement.Clear();
+                document.rootVisualElement.Add(viewport);
+                viewport.Add(page);
+                using CoreNeutralSceneCapture capture = CoreNeutralSceneCapture.BeginForFixedViewport(document, viewport,
+                    "Content download confirmation with long synthetic pack metadata and changing system font scale.");
+
+                VisualElement packageRow = page.Q("package-" + SuccessId);
+                while (packageRow == null && Time.realtimeSinceStartup < deadline)
+                {
+                    yield return null;
+                    packageRow = page.Q("package-" + SuccessId);
+                }
+                Assert.That(page.Q<Label>("catalog-status").text, Is.EqualTo("1 content pack available."));
+                Assert.That(packageRow, Is.Not.Null);
+                VisualElement libraryCover = packageRow.Q("package-cover");
+                Assert.That(libraryCover.resolvedStyle.backgroundImage.texture, Is.Not.Null);
+                Assert.That(packageRow.Q("download-button").ClassListContains("content-button--primary"), Is.True);
+                Assert.That(packageRow.Q("remove-button").ClassListContains("content-button--quiet"), Is.True);
+                if (capture != null)
+                    yield return capture.Capture("content-library-scale", "system-font-100", page);
+
+                controller.SelectAllFilteredPackages();
+                var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                while (!session.Model.Contains("content/download-selected") && Time.realtimeSinceStartup < deadline)
+                {
+                    session.Refresh();
+                    yield return null;
+                }
+                Assert.That(session.TryActivate("content/download-selected"), Is.True);
+                var confirmation = GetPrivateField<MobileConfirmationPresenter>(controller, "confirmationPresenter");
+                Assert.That(confirmation.IsVisible, Is.True);
+                VisualElement pack = confirmation.Root.Q("download-confirmation-pack");
+                Label caption = pack.Q<Label>("caption");
+                Label value = pack.Q<Label>("value");
+                Label back = page.Q<Label>("back-button-label");
+                VisualElement preview = page.Q("download-series-preview");
+                Label previewName = preview.Q<Label>(className: "content-download-preview__name");
+                yield return null;
+                Assert.That(preview.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(previewName.text, Is.EqualTo(longPackageName));
+                Assert.That(previewName.resolvedStyle.fontSize, Is.EqualTo(17f));
+                Assert.That(value.text, Does.Contain(longPackageName));
+                Assert.That(caption.resolvedStyle.fontSize, Is.EqualTo(17f));
+                Assert.That(value.resolvedStyle.fontSize, Is.EqualTo(17f));
+                Assert.That(back.resolvedStyle.fontSize, Is.EqualTo(16f));
+                if (capture != null)
+                    yield return capture.Capture("content-download-scale", "system-font-100", page);
+
+                fontScale.Set(2f);
+                yield return null;
+                yield return null;
+                Assert.That(caption.resolvedStyle.fontSize, Is.EqualTo(34f));
+                Assert.That(value.resolvedStyle.fontSize, Is.EqualTo(34f));
+                Assert.That(back.resolvedStyle.fontSize, Is.EqualTo(32f));
+                Assert.That(previewName.resolvedStyle.fontSize, Is.EqualTo(34f));
+                Assert.That(value.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
+                Vector2 textSize = value.MeasureTextSize(value.text, value.contentRect.width,
+                    VisualElement.MeasureMode.AtMost, 0f, VisualElement.MeasureMode.Undefined);
+                Assert.That(textSize.y, Is.GreaterThan(34f * 1.5f));
+                Assert.That(value.contentRect.height, Is.GreaterThanOrEqualTo(textSize.y - 1f));
+                if (capture != null)
+                    yield return capture.Capture("content-download-scale", "system-font-200", page);
+
+                session.Refresh();
+                Assert.That(session.TryActivate("content/confirmation/cancel"), Is.True);
+                Assert.That(confirmation.IsVisible, Is.False);
+                Assert.That(preview.ClassListContains("is-visible"), Is.False);
+                if (capture != null)
+                    yield return capture.Capture("content-library-scale", "system-font-200", page);
+                session.Refresh();
+                Assert.That(session.TryActivate("content/download-selected"), Is.True);
+
+                viewport.style.height = 1024f;
+                yield return null;
+                VisualElement confirm = confirmation.Confirm.Root;
+                confirmation.Sheet.Scroll.ScrollTo(confirm);
+                yield return null;
+                AssertContained(confirmation.Sheet.Scroll.contentViewport.worldBound, confirm.worldBound,
+                    "large-type download button");
+                network.Type = ContentNetworkType.Offline;
+                Assert.That(session.TryActivate("content/confirmation/confirm"), Is.True);
+                Assert.That(confirmation.IsVisible, Is.False);
+                Assert.That(preview.ClassListContains("is-visible"), Is.False);
+                Assert.That(factory.DownloadCalls(SuccessId) + factory.DownloadCalls(RetryId), Is.Zero);
+            }
+            finally
+            {
+                if (originalLanguage != null)
+                    ApplicationServices.Languages?.SelectUiLanguage(originalLanguage);
+                ContentManagementController.CatalogProviderOverride = null;
+                ContentManagementController.OperationFactoryOverride = null;
+                ContentManagementController.LifecycleOverride = null;
+                ContentManagementController.DownloadPolicyOverride = null;
+                ContentManagementController.QueueStateStoreOverride = null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Content_SettingsReturnKeepsOriginalCallerAndFourPrimaryDestinations()
         {
             var lifecycle = new Lifecycle();
@@ -938,6 +1066,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(mobileDownloadAction, Is.Not.Null);
                 Assert.That(ActionText(mobileDownloadAction), Is.EqualTo("Confirm mobile download"));
                 Assert.That(controller.ResumeInstallQueue(), Is.True);
+                deadline = Time.realtimeSinceStartup + 5f;
                 while ((controller.QueueSnapshot == null || !controller.QueueSnapshot.IsComplete) &&
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
@@ -1442,18 +1571,24 @@ namespace Gacha.Tests.PlayMode
             return Rect.MinMaxRect(xMin, yMin, Mathf.Max(xMin, xMax), Mathf.Max(yMin, yMax));
         }
 
-        private static ContentPackageCatalog CreateCatalog(bool includeCardLanguages = false)
+        private static ContentPackageCatalog CreateCatalog(bool includeCardLanguages = false, string successDisplayName = null,
+            bool singlePackage = false)
         {
             ContentPackageDescriptor first = Package(SuccessId, "en/success", HashA);
             ContentPackageDescriptor second = Package(RetryId, "zh/retry", HashB);
+            ContentPackageMetadata firstMetadata = includeCardLanguages || successDisplayName != null
+                ? new ContentPackageMetadata(includeCardLanguages ? "cards" : "legacy",
+                    new Dictionary<string, string> { ["en"] = successDisplayName ?? SuccessId },
+                    contentLanguageId: includeCardLanguages ? "en" : null)
+                : null;
+            var firstEntry = new ContentPackageCatalogEntry(first, new Uri("https://fixture.example/" + HashA + ".zip"),
+                firstMetadata);
             return new ContentPackageCatalog(
                 ContentPackageCatalog.SupportedSchemaVersion,
                 1,
-                new[]
+                singlePackage ? new[] { firstEntry } : new[]
                 {
-                    new ContentPackageCatalogEntry(first, new Uri("https://fixture.example/" + HashA + ".zip"),
-                        includeCardLanguages ? new ContentPackageMetadata("cards",
-                            new Dictionary<string, string> { ["en"] = SuccessId }, contentLanguageId: "en") : null),
+                    firstEntry,
                     new ContentPackageCatalogEntry(second, new Uri("https://fixture.example/" + HashB + ".zip"),
                         includeCardLanguages ? new ContentPackageMetadata("cards",
                             new Dictionary<string, string> { ["en"] = RetryId }, contentLanguageId: "zh-cn",

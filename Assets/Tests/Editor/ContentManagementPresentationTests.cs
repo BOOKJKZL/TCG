@@ -304,8 +304,9 @@ public class ContentManagementPresentationTests
                  {
                      "common.action.manage_content", "collection.status.no_content",
                      "content.catalog.empty", "content.filter.empty",
+                     "content.catalog.loaded_one", "content.catalog.cached_one", "content.catalog.cache_warning_one",
                      "content.recommended.title", "content.recommended.body",
-                     "content.confirm.download.title", "content.confirm.download.field.pack",
+                     "content.confirm.download.title", "content.confirm.download.selected", "content.confirm.download.field.pack",
                      "content.confirm.download.field.dependencies", "content.confirm.download.field.size",
                      "content.confirm.download.field.installed", "content.confirm.download.field.available",
                      "content.confirm.download.field.required", "content.confirm.download.field.network",
@@ -319,6 +320,14 @@ public class ContentManagementPresentationTests
             Assert.That(chinese.GetEntry(key)?.LocalizedValue, Is.Not.Empty, key + " zh");
             Assert.That(japanese.GetEntry(key)?.LocalizedValue, Is.Not.Empty, key + " ja");
         }
+        Assert.That(string.Format(english.GetEntry("content.catalog.loaded_one").LocalizedValue, 1),
+            Is.EqualTo("1 content pack available."));
+        Assert.That(string.Format(english.GetEntry("content.catalog.cached_one").LocalizedValue, 1),
+            Does.Contain("1 pack from"));
+        Assert.That(string.Format(english.GetEntry("content.catalog.cache_warning_one").LocalizedValue, 1),
+            Does.StartWith("1 pack available,"));
+        Assert.That(string.Format(english.GetEntry("content.catalog.loaded").LocalizedValue, 2),
+            Is.EqualTo("2 content packs available."));
     }
 
     [Test]

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Gacha.Application;
+using Gacha.Domain;
 using UnityEngine;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
@@ -73,12 +74,15 @@ namespace Gacha.Presentation
                 ["content.network.unknown"] = "Unknown network",
                 ["content.catalog.loading"] = "Checking available content...",
                 ["content.catalog.loaded"] = "{0} content packs available.",
+                ["content.catalog.loaded_one"] = "{0} content pack available.",
                 ["content.catalog.empty"] = "No downloadable content is listed in this catalog.",
                 ["content.filter.empty"] = "No content packs match the current filters.",
                 ["content.catalog.unavailable"] = "The content catalog is unavailable: {0}",
                 ["content.catalog.not_configured"] = "Remote content is not configured yet.",
                 ["content.catalog.cached"] = "Offline · showing {0} packs from the last verified catalog.",
+                ["content.catalog.cached_one"] = "Offline · showing {0} pack from the last verified catalog.",
                 ["content.catalog.cache_warning"] = "{0} packs available, but the offline catalog cache could not be updated.",
+                ["content.catalog.cache_warning_one"] = "{0} pack available, but the offline catalog cache could not be updated.",
                 ["content.package.metadata"] = "Version {0} · {1}",
                 ["content.status.ready"] = "Ready to install",
                 ["content.status.checking"] = "Checking storage and installed version...",
@@ -108,6 +112,7 @@ namespace Gacha.Presentation
                 ["content.confirm.download.body"] = "{0} selected · {1} required packages\nDownload {2} · Install {3}\n{4}",
                 ["content.confirm.download.package_body"] = "{0}\n{1} required packages · Download {2} · Install {3}\n{4}",
                 ["content.confirm.download.field.pack"] = "Content packs",
+                ["content.confirm.download.selected"] = "Selected series",
                 ["content.confirm.download.field.dependencies"] = "Required packs",
                 ["content.confirm.download.field.size"] = "Download size",
                 ["content.confirm.download.field.installed"] = "Size after installation",
@@ -120,6 +125,35 @@ namespace Gacha.Presentation
                 ["content.action.cancel_confirmation"] = "Cancel",
                 ["content.status.queued"] = "Queued for download"
             };
+
+        private sealed class PackageCover : IDisposable
+        {
+            private AsyncCardImageView image;
+
+            public VisualElement Root { get; } = new VisualElement { name = "package-cover", pickingMode = PickingMode.Ignore };
+
+            public PackageCover() => Root.AddToClassList("content-package-cover");
+
+            public void Bind(ICardTextureCache cache, PrintingDefinition printing)
+            {
+                if (printing == null || cache == null)
+                {
+                    image?.Unbind();
+                    return;
+                }
+
+                if (image == null)
+                {
+                    image = new AsyncCardImageView(cache, decorative: true);
+                    Root.Add(image.Element);
+                }
+                if (!ReferenceEquals(image.Printing, printing))
+                    image.Bind(printing);
+            }
+
+            public void Unbind() => image?.Unbind();
+            public void Dispose() => image?.Dispose();
+        }
 
         private sealed class PackageRow
         {
@@ -151,6 +185,10 @@ namespace Gacha.Presentation
                 copy.Add(Name);
                 copy.Add(Metadata);
                 copy.Add(Status);
+                var identity = new VisualElement();
+                identity.AddToClassList("content-package-row__identity");
+                identity.Add(Cover.Root);
+                identity.Add(copy);
 
                 var controls = new VisualElement();
                 controls.AddToClassList("content-package-row__controls");
@@ -167,7 +205,7 @@ namespace Gacha.Presentation
                 Cancel = ActionControl("cancel", () => cancel(Entry?.Package.PackageId));
                 Download.Root.AddToClassList("content-button--primary");
                 Pause.Root.AddToClassList("content-button--quiet");
-                Remove.Root.AddToClassList("content-button--danger");
+                Remove.Root.AddToClassList("content-button--quiet");
                 Cancel.Root.AddToClassList("content-button--quiet");
                 Download.Root.AddToClassList("content-package-row__download-action");
                 Pause.Root.AddToClassList("content-package-row__pause-action");
@@ -181,7 +219,7 @@ namespace Gacha.Presentation
                 controls.Add(ProgressLabel);
                 controls.Add(actions);
                 Root.Add(Selection);
-                Root.Add(copy);
+                Root.Add(identity);
                 Root.Add(controls);
                 Accessibility = new[]
                 {
@@ -202,6 +240,7 @@ namespace Gacha.Presentation
             public IDisposable[] Accessibility { get; }
             public ContentPackageCatalogEntry Entry { get; private set; }
             public VisualElement Root { get; }
+            public PackageCover Cover { get; } = new PackageCover();
             public Label Name { get; }
             public Toggle Selection { get; }
             public Label Metadata { get; }
@@ -250,6 +289,7 @@ namespace Gacha.Presentation
             {
                 Animation?.Pause();
                 Entry = null;
+                Cover.Unbind();
                 Installed = null;
                 LifecycleError = null;
                 LastState = null;
@@ -295,6 +335,11 @@ namespace Gacha.Presentation
         private MobileTypographyBinding typography;
         private MobileTopBar mobileTopBar;
         private MobileConfirmationPresenter confirmationPresenter;
+        private CardTextureCache packageCoverCache;
+        private VisualElement downloadPreview;
+        private Label downloadPreviewCaption;
+        private Label downloadPreviewName;
+        private PackageCover downloadPreviewCover;
         private VisualElement downloadConfirmationDetails;
         private readonly Dictionary<string, (VisualElement Root, Label Caption, Label Value)> downloadConfirmationFields =
             new Dictionary<string, (VisualElement, Label, Label)>(StringComparer.Ordinal);
@@ -665,6 +710,10 @@ namespace Gacha.Presentation
             installQueue = null;
             queueStateStore = null;
             ClearOperations();
+            foreach (PackageRow row in rows.Values)
+                row.Cover.Unbind();
+            downloadPreviewCover?.Dispose();
+            packageCoverCache?.Dispose();
         }
 
         private void DisposeGlobalActions()
@@ -758,6 +807,23 @@ namespace Gacha.Presentation
             mobilePageShell.HeaderSlot.Add(mobileTopBar.Root);
             legacyHeader.RemoveFromHierarchy();
             mobilePageShell.ContentSlot.Add(shell);
+            downloadPreview = new VisualElement { name = "download-series-preview", pickingMode = PickingMode.Ignore };
+            downloadPreview.AddToClassList("content-download-preview");
+            downloadPreviewCover = new PackageCover();
+            downloadPreview.Add(downloadPreviewCover.Root);
+            var previewCopy = new VisualElement { pickingMode = PickingMode.Ignore };
+            previewCopy.AddToClassList("content-download-preview__copy");
+            downloadPreviewCaption = new Label { pickingMode = PickingMode.Ignore };
+            downloadPreviewCaption.AddToClassList("mobile-sheet__body");
+            downloadPreviewCaption.AddToClassList("content-download-preview__caption");
+            downloadPreviewName = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
+            downloadPreviewName.AddToClassList("mobile-sheet__body");
+            downloadPreviewName.AddToClassList("content-download-preview__name");
+            previewCopy.Add(downloadPreviewCaption);
+            previewCopy.Add(downloadPreviewName);
+            downloadPreview.Add(previewCopy);
+            MobileTypography.Bind(downloadPreview, MobileTypographyProfiles.Shared);
+            mobilePageShell.ContentSlot.Add(downloadPreview);
             legacyRoot.Clear();
             legacyRoot.RemoveFromClassList("content-management");
             legacyRoot.RemoveFromClassList("safe-area-root");
@@ -826,6 +892,7 @@ namespace Gacha.Presentation
                 downloadConfirmationFields.Add(field, (row, caption, value));
             }
             confirmationPresenter.Sheet.Content.Add(downloadConfirmationDetails);
+            MobileTypography.Bind(confirmationPresenter.Root, MobileTypographyProfiles.Shared);
             mobilePageShell.ModalLayer.Add(confirmationPresenter.Root);
             packageList.virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight;
             // DynamicHeight uses this only until actual rows are measured. Match
@@ -833,6 +900,7 @@ namespace Gacha.Presentation
             // (and install coordinators) before our larger cards finish layout.
             packageList.fixedItemHeight = 148f;
             typography = MobileTypography.Bind(shell, MobileTypographyProfiles.Content);
+            typography.RegisterSubtree(backAction.Root);
             packageList.selectionType = SelectionType.None;
             packageList.makeItem = MakePackageRow;
             packageList.bindItem = BindPackageRow;
@@ -1122,6 +1190,7 @@ namespace Gacha.Presentation
                 item.Entry,
                 item.DisplayName,
                 selectedPackageIds.Contains(item.Package.PackageId));
+            BindPackageCover(row.Cover, item.Entry.Metadata);
             rows[packageId] = row;
             ContentPackageInstallCoordinator operation = EnsureOperation(packageId);
             RefreshInstalledState(row);
@@ -1142,6 +1211,7 @@ namespace Gacha.Presentation
             if (!(element.userData is PackageRow row)) return;
             foreach (IDisposable semantic in row.Accessibility)
                 semantic.Dispose();
+            row.Cover.Dispose();
             row.Download.Dispose();
             row.Pause.Dispose();
             row.Remove.Dispose();
@@ -1156,6 +1226,28 @@ namespace Gacha.Presentation
             if (rows.TryGetValue(packageId, out PackageRow current) && ReferenceEquals(current, row))
                 rows.Remove(packageId);
             ReleaseIdleOperation(packageId);
+        }
+
+        private void BindPackageCover(PackageCover cover, ContentPackageMetadata metadata)
+        {
+            UniversalCatalog localCatalog = ApplicationServices.Catalog?.Catalog;
+            if (localCatalog == null || !ApplicationServices.HasContentImages ||
+                string.IsNullOrWhiteSpace(metadata?.GameId) || string.IsNullOrWhiteSpace(metadata.SetId) ||
+                string.IsNullOrWhiteSpace(metadata.ContentLanguageId))
+            {
+                cover.Unbind();
+                return;
+            }
+
+            SetDefinition set = localCatalog.Sets.Values.FirstOrDefault(candidate =>
+                string.Equals(candidate.GameId, metadata.GameId, StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(candidate.Id, metadata.SetId, StringComparison.OrdinalIgnoreCase) ||
+                 candidate.Id.EndsWith(":" + metadata.SetId, StringComparison.OrdinalIgnoreCase)));
+            PrintingDefinition printing = set == null ? null : localCatalog.GetPrintings(set.Id, metadata.ContentLanguageId)
+                .FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ImageRelativePath));
+            if (printing != null)
+                packageCoverCache ??= new CardTextureCache(ApplicationServices.Images, 12);
+            cover.Bind(packageCoverCache, printing);
         }
 
         private ContentPackageInstallCoordinator EnsureOperation(string packageId)
@@ -1457,6 +1549,10 @@ namespace Gacha.Presentation
             SetDownloadConfirmationField("available", FormatBytes(result.AvailableBytes));
             SetDownloadConfirmationField("required", FormatBytes(result.RequiredBytes));
             SetDownloadConfirmationField("network", NetworkName(result.NetworkType));
+            downloadPreviewCaption.text = L("content.confirm.download.selected");
+            downloadPreviewName.text = packs;
+            BindPackageCover(downloadPreviewCover, selected.FirstOrDefault()?.Metadata);
+            downloadPreview.AddToClassList("is-visible");
 
             downloadConfirmationDetails.AddToClassList("is-visible");
             confirmationPresenter.Root.AddToClassList("is-download-confirmation");
@@ -1467,8 +1563,19 @@ namespace Gacha.Presentation
                     : string.Empty,
                 L("content.action.confirm_download"),
                 L("content.action.cancel_confirmation"),
-                confirm,
+                () =>
+                {
+                    ClearDownloadPreview();
+                    confirm();
+                },
+                onCancelled: ClearDownloadPreview,
                 destructive: false);
+        }
+
+        private void ClearDownloadPreview()
+        {
+            downloadPreview.RemoveFromClassList("is-visible");
+            downloadPreviewCover.Unbind();
         }
 
         private void SetDownloadConfirmationField(string field, string value)
@@ -2418,7 +2525,7 @@ namespace Gacha.Presentation
             if (catalogUsedCache)
             {
                 SetCatalogStatus(
-                    string.Format(L("content.catalog.cached"), PackageCount),
+                    FormatCatalogCount("content.catalog.cached"),
                     false,
                     true);
                 return;
@@ -2426,15 +2533,18 @@ namespace Gacha.Presentation
             if (catalogHasCacheWarning)
             {
                 SetCatalogStatus(
-                    string.Format(L("content.catalog.cache_warning"), PackageCount),
+                    FormatCatalogCount("content.catalog.cache_warning"),
                     false,
                     true);
                 return;
             }
             SetCatalogStatus(catalog.Packages.Count == 0
                 ? L("content.catalog.empty")
-                : string.Format(L("content.catalog.loaded"), PackageCount), false);
+                : FormatCatalogCount("content.catalog.loaded"), false);
         }
+
+        private string FormatCatalogCount(string key) =>
+            string.Format(L(PackageCount == 1 ? key + "_one" : key), PackageCount);
 
         private void SetCatalogStatus(string value, bool error, bool warning = false, string cardUiKey = null)
         {
@@ -2662,7 +2772,7 @@ namespace Gacha.Presentation
             return ContentPackageLibrary.IsCurrent(installed, package);
         }
 
-        private static void ReloadLocalCatalog()
+        private void ReloadLocalCatalog()
         {
             CatalogSession session = ApplicationServices.Catalog;
             if (session == null)
@@ -2670,6 +2780,8 @@ namespace Gacha.Presentation
             CatalogLoadResult result = session.EnsureLoaded(true);
             if (result.Succeeded)
                 ApplicationServices.Languages?.RefreshContentLanguage(result.Catalog);
+            foreach (PackageRow row in rows.Values)
+                BindPackageCover(row.Cover, row.Entry?.Metadata);
         }
 
         private static string CombineWarnings(string first, string second)

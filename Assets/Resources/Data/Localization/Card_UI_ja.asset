@@ -1470,6 +1470,22 @@ MonoBehaviour:
     m_Localized: "\u73FE\u5728\u306E\u63A5\u7D9A"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445885
+    m_Localized: "{0} 個のコンテンツパックを利用できます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445886
+    m_Localized: "オフライン · 前回検証したカタログの {0} パックを表示しています。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445887
+    m_Localized: "{0} パックを利用できますが、オフラインカタログのキャッシュを更新できませんでした。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445888
+    m_Localized: "選択中のシリーズ"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -1461,6 +1461,22 @@ MonoBehaviour:
     m_Localized: "Current network"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445885
+    m_Localized: "{0} content pack available."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445886
+    m_Localized: "Offline · showing {0} pack from the last verified catalog."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445887
+    m_Localized: "{0} pack available, but the offline catalog cache could not be updated."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445888
+    m_Localized: "Selected series"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
