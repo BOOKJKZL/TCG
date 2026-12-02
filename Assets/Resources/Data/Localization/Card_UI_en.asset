@@ -1409,6 +1409,30 @@ MonoBehaviour:
     m_Localized: "Other variant"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445872
+    m_Localized: "Game experience"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445873
+    m_Localized: "Content and data"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445874
+    m_Localized: "Support"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445875
+    m_Localized: "Sound and feedback"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445876
+    m_Localized: "Connected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445877
+    m_Localized: "Not connected"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

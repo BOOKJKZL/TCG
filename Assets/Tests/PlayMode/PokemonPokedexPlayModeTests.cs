@@ -566,6 +566,36 @@ namespace Gacha.Tests.PlayMode
                 }
                 Assert.That(session.RequestFocus(returnedSpecies), Is.True,
                     "The original species must be available to restore the screen reader's focus.");
+                while (GetPrivateField(controller, "speciesLayoutRefresh") != null &&
+                       Time.realtimeSinceStartup < deadline)
+                    yield return null;
+
+                session.Refresh();
+                var returnedNode = session.Native.FindNode(returnedSpecies);
+                Assert.That(returnedNode, Is.Not.Null, "The returned species needs a published semantic node.");
+                Rect listBounds = list.layout;
+                Assert.That(listBounds.height, Is.GreaterThan(0f));
+                var hiddenBounds = new Rect(listBounds.x, listBounds.y, listBounds.width, 0f);
+                using (GeometryChangedEvent visibleAgain = GeometryChangedEvent.GetPooled(hiddenBounds, listBounds))
+                {
+                    visibleAgain.target = list;
+                    list.SendEvent(visibleAgain);
+                }
+                Assert.That(GetPrivateField(controller, "speciesLayoutRefresh"), Is.Null,
+                    "Revealing the same viewport must not rebuild the focused virtual row.");
+                yield return null;
+                session.Refresh();
+                Assert.That(session.Native.FindNode(returnedSpecies), Is.SameAs(returnedNode),
+                    "Repeated layout notifications must retain the returned species' native node.");
+
+                var resized = new Rect(listBounds.x, listBounds.y, listBounds.width, listBounds.height - 32f);
+                using (GeometryChangedEvent changedSize = GeometryChangedEvent.GetPooled(listBounds, resized))
+                {
+                    changedSize.target = list;
+                    list.SendEvent(changedSize);
+                }
+                Assert.That(GetPrivateField(controller, "speciesLayoutRefresh"), Is.Not.Null,
+                    "A real viewport change still refreshes the virtual layout.");
 
                 controller.Close();
                 UIFeedbackService.Configure(true, false, 1f, true);

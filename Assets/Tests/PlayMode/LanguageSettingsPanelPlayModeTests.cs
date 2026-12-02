@@ -115,11 +115,12 @@ namespace Gacha.Tests.PlayMode
                 languages.SelectUiLanguage("en");
                 languages.SelectContentLanguage("en", null);
                 yield return null;
+                yield return OpenSettingsSection(page, "language");
                 string cardBeforeUiTap = languages.RequestedContentLanguageId;
                 Tap(page.UiLanguageAction);
                 yield return WaitFor(() => languages.UiLanguageId == "zh");
                 Assert.That(languages.RequestedContentLanguageId, Is.EqualTo(cardBeforeUiTap));
-                Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.title")));
+                Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.language.title")));
 
                 string uiBeforeCardTap = languages.UiLanguageId;
                 Tap(page.CardLanguageAction);
@@ -135,6 +136,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(page.LanguageStatus.text, Is.EqualTo(CardUiText.Format("settings.language.fallback",
                     CardUiText.Get("language.zh"), CardUiText.Get("language.en"))));
 
+                yield return OpenSettingsSection(page, "feedback");
                 bool soundBefore = experience.Current.SoundEnabled;
                 yield return ScrollToAndTap(page, page.SoundAction);
                 Assert.That(experience.Current.SoundEnabled, Is.Not.EqualTo(soundBefore));
@@ -148,6 +150,7 @@ namespace Gacha.Tests.PlayMode
                 yield return ScrollToAndTap(page, page.SpeedAction);
                 Assert.That(experience.Current.AnimationSpeed, Is.Not.EqualTo(speedBefore));
 
+                yield return OpenSettingsSection(page, "download");
                 yield return ScrollToAndTap(page, page.WifiOnlyAction);
                 Assert.That(download.Current.WifiOnlyForLargeDownloads, Is.Not.EqualTo(originalWifi));
                 Assert.That(page.IdentityAction.IsEnabled, Is.False,
@@ -287,6 +290,7 @@ namespace Gacha.Tests.PlayMode
             InvokePrivate(controller, "RefreshAll");
             yield return null;
 
+                yield return OpenSettingsSection(page, "recovery");
                 yield return ScrollToAndTap(page, page.ExportAction);
                 Tap(page.ExportAction);
                 Assert.That(exportCalls, Is.EqualTo(1), "Busy export must reject duplicate taps.");
@@ -329,6 +333,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(restoreCalls, Is.EqualTo(1), "Import confirmation must be one-shot.");
                 Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.False);
 
+                yield return OpenSettingsSection(page, "diagnostics");
                 Assert.That(page.SaveProtectionStatus.text,
                     Is.EqualTo(CardUiText.Get("settings.diagnostics.save_protection.active")));
                 Assert.That(page.DiagnosticsSummary.text, Does.Contain("2"));
@@ -372,6 +377,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(page.DiagnosticsStatus.text,
                     Is.EqualTo(CardUiText.Get("settings.diagnostics.status.cleared")));
 
+                yield return OpenSettingsSection(page, "account");
                 foreach (MobileSettingsIdentityOutcome outcome in Enum.GetValues(typeof(MobileSettingsIdentityOutcome)))
                 {
                     identityState = MobileSettingsIdentityState.Available;
@@ -431,6 +437,7 @@ namespace Gacha.Tests.PlayMode
                 AssertPlayerTextDoesNotContain(page, secret);
 
                 exportCompletion = null;
+                yield return OpenSettingsSection(page, "recovery");
                 page.Scroll.ScrollTo(page.ExportAction.Root);
                 yield return null;
                 yield return null;
@@ -526,9 +533,18 @@ namespace Gacha.Tests.PlayMode
                         Is.GreaterThanOrEqualTo(MobileUiTokens.MinimumTouchTarget - 0.5f), destination.ToString());
                     AssertContained(safe, action.Root.worldBound, destination.ToString());
                 }
+                List<VisualElement> hubRows = page.Scroll.Query<VisualElement>(className: "settings-hub__row").ToList();
+                Assert.That(hubRows, Has.Count.EqualTo(6));
+                foreach (VisualElement row in hubRows)
+                {
+                    Label summary = row.Q<Label>(className: "settings-hub__summary");
+                    Assert.That(summary.worldBound.width, Is.GreaterThan(row.worldBound.width * 0.36f), row.name);
+                    AssertContained(row.worldBound, summary.worldBound, row.name);
+                }
                 if (visualCapture != null)
                     yield return visualCapture.Capture("settings", "japanese-settings-top", page.Shell.Root);
 
+                yield return OpenSettingsSection(page, "account");
                 page.Scroll.ScrollTo(page.MergeAction.Root);
                 yield return null;
                 yield return null;
@@ -537,6 +553,7 @@ namespace Gacha.Tests.PlayMode
                     Is.GreaterThanOrEqualTo(MobileUiTokens.MinimumTouchTarget - 0.5f));
                 Assert.That(page.CloudDescription.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
 
+                yield return OpenSettingsSection(page, "diagnostics");
                 page.Scroll.ScrollTo(page.ClearDiagnosticsAction.Root);
                 yield return null;
                 yield return null;
@@ -600,6 +617,7 @@ namespace Gacha.Tests.PlayMode
                     var routes = new List<string>();
                     SetPrivateField(controller, "sceneLoaderOverrideForTests", new Action<string>(routes.Add));
 
+                    yield return OpenSettingsSection(page, "feedback");
                     int cancelled = 0;
                     page.Confirmation.Show("Return test", "No data changes", "Confirm", "Cancel",
                         () => Assert.Fail("Back must not confirm a destructive action"), () => cancelled++);
@@ -615,13 +633,19 @@ namespace Gacha.Tests.PlayMode
                         "A busy page must consume Back so a lower page cannot navigate away.");
                     Assert.That(routes, Is.Empty);
                     SetPrivateField(controller, "busy", false);
+                    Assert.That(page.Scroll.Q("settings-hub").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                    SendKeyboardActivate(page.BackAction.Root);
+                    yield return WaitFor(() => page.Scroll.Q("settings-hub").resolvedStyle.display == DisplayStyle.Flex);
+                    Assert.That(routes, Is.Empty, "Back in a section must restore Settings before leaving the scene.");
                     SetPrivateField(controller, "sceneLoaderOverrideForTests", new Action<string>(
                         _ => throw new InvalidOperationException("Fixture scene unavailable")));
                     Assert.DoesNotThrow(() => back.Invoke(controller, null));
                     Assert.That(SettingsReturnNavigation.PeekOrDefault(), Is.EqualTo(source));
                     Assert.That(page.PrimaryNavigation.GetAction(MobileDestination.Home).IsEnabled, Is.True);
-                    Assert.That(page.LanguageStatus.text, Is.EqualTo(CardUiText.Get("common.navigation.failed")));
-                    Assert.That(page.LanguageStatus.text, Does.Not.Contain("Fixture scene unavailable"));
+                    yield return null;
+                    Assert.That(page.NavigationStatus.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                    Assert.That(page.NavigationStatus.text, Is.EqualTo(CardUiText.Get("common.navigation.failed")));
+                    Assert.That(page.NavigationStatus.text, Does.Not.Contain("Fixture scene unavailable"));
 
                     SetPrivateField(controller, "sceneLoaderOverrideForTests", new Action<string>(routes.Add));
                     // Exercise the actual top-bar callback, then ensure a second request cannot leave twice.
@@ -693,26 +717,28 @@ namespace Gacha.Tests.PlayMode
             Assert.That(visibleText, Does.Not.Contain("PRIVATE_EXCEPTION"));
         }
 
-        private static void Tap(MobileActionControl control)
+        private static void Tap(MobileActionControl control) => Tap(control.Root);
+
+        private static void Tap(VisualElement control)
         {
-            Vector2 position = control.Root.worldBound.center;
+            Vector2 position = control.worldBound.center;
             using (PointerDownEvent down = PointerDownEvent.GetPooled(new Event
                    {
                        type = EventType.MouseDown, button = 0, mousePosition = position
                    }))
             {
-                control.Root.SendEvent(down);
+                control.SendEvent(down);
             }
 
             // Focusing a control inside a ScrollView may synchronously scroll it into view.
             // Release at the control's updated position so this remains a real inside tap.
-            position = control.Root.worldBound.center;
+            position = control.worldBound.center;
             using (PointerUpEvent up = PointerUpEvent.GetPooled(new Event
                    {
                        type = EventType.MouseUp, button = 0, mousePosition = position
                    }))
             {
-                control.Root.SendEvent(up);
+                control.SendEvent(up);
             }
         }
 
@@ -733,12 +759,32 @@ namespace Gacha.Tests.PlayMode
                 control.SendEvent(up);
         }
 
-        private static IEnumerator WaitFor(Func<bool> condition)
+        private static IEnumerator WaitFor(Func<bool> condition, string message = null)
         {
             float deadline = Time.realtimeSinceStartup + 3f;
             while (!condition() && Time.realtimeSinceStartup < deadline)
                 yield return null;
-            Assert.That(condition(), Is.True);
+            Assert.That(condition(), Is.True, message);
+        }
+
+        private static IEnumerator OpenSettingsSection(MobileSettingsPresenter page, string id)
+        {
+            yield return WaitFor(() => !page.Confirmation.IsVisible &&
+                page.Confirmation.Root.resolvedStyle.display == DisplayStyle.None,
+                "The preceding confirmation must finish closing before entering " + id);
+            VisualElement hub = page.Scroll.Q("settings-hub");
+            if (hub.resolvedStyle.display == DisplayStyle.None)
+                SendKeyboardActivate(page.BackAction.Root);
+            yield return WaitFor(() => hub.resolvedStyle.display == DisplayStyle.Flex,
+                "Back must reveal the hub before entering " + id);
+            VisualElement action = hub.Q("settings-open-" + id);
+            Assert.That(action, Is.Not.Null, id);
+            page.Scroll.ScrollTo(action);
+            yield return null;
+            Assert.That(page.Scroll.contentViewport.worldBound.Contains(action.worldBound.center), Is.True, id);
+            Tap(action);
+            yield return WaitFor(() => hub.resolvedStyle.display == DisplayStyle.None, "Tap must enter " + id);
+            yield return null;
         }
 
         private static IEnumerator ScrollToAndTap(MobileSettingsPresenter page, MobileActionControl action)

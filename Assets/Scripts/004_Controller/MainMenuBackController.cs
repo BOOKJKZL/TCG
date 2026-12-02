@@ -39,6 +39,7 @@ public sealed class MainMenuBackController : MonoBehaviour
     private bool cloudStatusError;
     private bool diagnosticsStatusError;
     private bool navigationRequested;
+    private bool navigationFailed;
     private bool busy;
     private bool pickerRequestActive;
     private bool destroyed;
@@ -152,6 +153,8 @@ public sealed class MainMenuBackController : MonoBehaviour
         if (presenter?.Confirmation.TryCancel() == true)
             return true;
         if (navigationRequested || busy)
+            return true;
+        if (presenter?.TryCloseSection() == true)
             return true;
         Navigate(SettingsReturnNavigation.PeekOrDefault());
         return true;
@@ -758,12 +761,14 @@ public sealed class MainMenuBackController : MonoBehaviour
     {
         if (destination == MobileDestination.Settings)
         {
-            presenter?.Scroll.ScrollTo(presenter.Scroll.contentContainer[0]);
+            if (presenter?.TryCloseSection() == false)
+                presenter.Scroll.scrollOffset = Vector2.zero;
             return;
         }
         if (navigationRequested || busy)
             return;
         navigationRequested = true;
+        navigationFailed = false;
         operationGeneration++;
         presenter?.SetNavigationPending(destination);
         string sceneName = MobilePrimaryNavigation.SceneName(destination);
@@ -786,8 +791,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                 return;
             navigationRequested = false;
             presenter?.ClearNavigationPending();
-            languageStatusKey = "common.navigation.failed";
-            languageStatusError = true;
+            navigationFailed = true;
             RefreshAll();
             Debug.LogWarning("Settings navigation failed: " + exception);
         }
@@ -822,6 +826,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             languages?.RequestedContentLanguageId ?? "en",
             currentExperience,
             downloadPolicy?.Current.WifiOnlyForLargeDownloads ?? true);
+        presenter.RefreshNavigationStatus(navigationRequested, navigationFailed);
         presenter.SetStatus(presenter.LanguageStatus, LanguageStatusText(), languageStatusError);
         presenter.SetStatus(presenter.ExperienceStatus, CardUiText.Get(experienceStatusKey), experienceStatusError);
         presenter.SetStatus(presenter.DownloadStatus, CardUiText.Get(downloadStatusKey), downloadStatusError);
@@ -855,8 +860,6 @@ public sealed class MainMenuBackController : MonoBehaviour
 
     private string LanguageStatusText()
     {
-        if (navigationRequested)
-            return CardUiText.Get("common.navigation.loading");
         if (!languageStatusError && languages?.ContentLanguage is ContentLanguageSelection selection &&
             selection.UsedFallback)
         {
@@ -893,6 +896,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                     break;
             }
         }
+        presenter.SetIdentitySummaryState(status.State);
         presenter.SetStatus(presenter.IdentityStatus, text, error);
     }
 

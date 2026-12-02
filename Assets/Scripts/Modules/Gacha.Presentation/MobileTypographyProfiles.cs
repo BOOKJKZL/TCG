@@ -75,6 +75,8 @@ namespace Gacha.Presentation
             R("settings-card__description", 16, "Assets/Resources/UI/SettingsView.uss"),
             R("settings-card__summary", 16, "Assets/Resources/UI/SettingsView.uss"),
             R("settings-card__status", 16, "Assets/Resources/UI/SettingsView.uss"),
+            R("settings-hub__summary", 16, "Assets/Resources/UI/SettingsView.uss"),
+            R("settings-hub__chevron", 22, "Assets/Resources/UI/SettingsView.uss"),
             R("settings-row__label", 17, "Assets/Resources/UI/SettingsView.uss"),
             R("settings-cloud-summary__title", 17, "Assets/Resources/UI/SettingsView.uss"));
 

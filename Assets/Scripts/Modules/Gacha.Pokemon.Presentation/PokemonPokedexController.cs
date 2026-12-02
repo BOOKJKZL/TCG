@@ -151,6 +151,7 @@ namespace Gacha.Pokemon.Presentation
         private IVisualElementScheduledItem detailAnimation;
         private IVisualElementScheduledItem speciesLayoutRefresh;
         private IVisualElementScheduledItem speciesFocusRestore;
+        private float lastVisibleSpeciesListHeight;
         private IVisualElementScheduledItem cardLayoutRefresh;
         private CardTextureCache artworkCache;
         private AsyncCardImageView artworkView;
@@ -1529,7 +1530,10 @@ namespace Gacha.Pokemon.Presentation
             int remainingAttempts = 12;
             speciesFocusRestore = speciesList.schedule.Execute(() =>
             {
-                if (!IsOpen || showingDetails || MobileAccessibility.RequestFocus(target) || --remainingAttempts == 0)
+                bool inactive = !IsOpen || showingDetails;
+                bool focusRequested = !inactive && speciesLayoutRefresh == null &&
+                    MobileAccessibility.RequestFocus(target);
+                if (inactive || focusRequested || --remainingAttempts == 0)
                     CancelSpeciesFocusRestore();
             }).StartingIn(24).Every(24);
         }
@@ -1703,11 +1707,16 @@ namespace Gacha.Pokemon.Presentation
 
         private void OnSpeciesListGeometryChanged(GeometryChangedEvent evt)
         {
-            if (evt.newRect.height > 0f)
-                speciesList.EnableInClassList("pokedex-list--short", evt.newRect.height < 290f);
-            if (evt.newRect.height > 0f &&
-                Mathf.Abs(evt.newRect.height - evt.oldRect.height) > 0.5f &&
-                speciesGridLines.Count > 0)
+            float height = evt.newRect.height;
+            if (height <= 0f)
+                return;
+            speciesList.EnableInClassList("pokedex-list--short", height < 290f);
+            // Returning from details can report zero as the previous height even at the same viewport.
+            // Rebuilding here would retire the virtual row while its native focus is still arriving.
+            if (Mathf.Abs(height - lastVisibleSpeciesListHeight) <= 0.5f)
+                return;
+            lastVisibleSpeciesListHeight = height;
+            if (speciesGridLines.Count > 0)
                 ScheduleSpeciesLayoutRefresh();
         }
 

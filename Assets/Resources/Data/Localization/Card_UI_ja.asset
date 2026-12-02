@@ -1418,6 +1418,30 @@ MonoBehaviour:
     m_Localized: "その他のバリエーション"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445872
+    m_Localized: "ゲーム体験"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445873
+    m_Localized: "コンテンツとデータ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445874
+    m_Localized: "サポート"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445875
+    m_Localized: "音と操作フィードバック"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445876
+    m_Localized: "連携済み"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445877
+    m_Localized: "未連携"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

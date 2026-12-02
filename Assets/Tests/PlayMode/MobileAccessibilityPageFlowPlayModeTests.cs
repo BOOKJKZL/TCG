@@ -101,6 +101,14 @@ namespace Gacha.Tests.PlayMode
                     "Late disposal of the source must not clear the new page's semantics.");
 
                 string actionId = "settings/language/ui-cycle";
+                string[] sections = { "language", "feedback", "download", "recovery", "account", "diagnostics" };
+                Assert.That(Session.Model.Nodes.Where(node => node.Id.StartsWith("settings/section/"))
+                    .Select(node => node.Id), Is.EqualTo(sections.Select(section => "settings/section/" + section)));
+                Assert.That(Session.TryActivate(actionId), Is.False, "Hidden section controls must not be actionable.");
+                Assert.That(Session.TryActivate("settings/section/language"), Is.True);
+                yield return new WaitForSecondsRealtime(0.06f);
+                MobileAccessibility.Refresh();
+                Assert.That(Session.Model.Nodes.Any(node => node.Id == "settings/section/feedback"), Is.False);
                 Session.Focus(actionId);
                 var nativeId = Session.Native.FindNode(actionId).id;
                 foreach (string language in new[] { "en", "zh", "ja" })
@@ -131,6 +139,11 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(Session.Model.RequestedFocusId, Is.EqualTo(actionId));
                 Assert.That(Session.TryActivate(actionId), Is.True);
                 Assert.That(languageRequests, Is.EqualTo(1));
+                Assert.That(Session.TryActivate("settings/back"), Is.True);
+                yield return new WaitForSecondsRealtime(0.06f);
+                MobileAccessibility.Refresh();
+                Assert.That(Session.TryActivate(actionId), Is.False);
+                Assert.That(Session.Model.Nodes.Any(node => node.Id == "settings/section/language"), Is.True);
             }
             finally
             {
@@ -149,7 +162,7 @@ namespace Gacha.Tests.PlayMode
             ToggleWifiOnly = () => { }, ExportSave = () => { }, ChooseImport = () => { },
             ConfirmImport = () => { }, ExportDiagnostics = () => { }, ClearDiagnostics = () => { },
             ConnectIdentity = () => { }, KeepLocal = () => { }, UseCloud = () => { },
-            SafeMerge = () => { }, Navigate = _ => { }, Back = () => { }
+            SafeMerge = () => { }, Navigate = _ => { }
         };
     }
 }

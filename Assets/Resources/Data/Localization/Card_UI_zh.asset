@@ -1400,6 +1400,30 @@ MonoBehaviour:
     m_Localized: "其他版本"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445872
+    m_Localized: "游戏体验"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445873
+    m_Localized: "内容与资料"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445874
+    m_Localized: "支持"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445875
+    m_Localized: "声音与反馈"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445876
+    m_Localized: "已连接"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445877
+    m_Localized: "未连接"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

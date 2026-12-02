@@ -213,6 +213,25 @@ namespace Gacha.Presentation
 
     public sealed class MobileSettingsPresenter : IDisposable
     {
+        private sealed class SettingsSection
+        {
+            public string Id;
+            public string TitleKey;
+            public VisualElement Body;
+            public MobileActionControl Entry;
+            public Label Summary;
+            public Label GroupHeading;
+            public Func<string> ReadSummary;
+        }
+
+        private readonly VisualElement hub;
+        private readonly Label experienceGroup;
+        private readonly Label contentGroup;
+        private readonly Label supportGroup;
+        private readonly SettingsSection[] sections;
+        private readonly SettingsSection accountSection;
+        private SettingsSection activeSection;
+        private MobileSettingsIdentityState identityState;
         private readonly MobileActionControl[] settingActions;
         private readonly MobileActionControl backAction;
         private readonly Action requestBack;
@@ -230,7 +249,11 @@ namespace Gacha.Presentation
             if (host == null)
                 throw new ArgumentNullException(nameof(host));
             callbacks = callbacks ?? throw new ArgumentNullException(nameof(callbacks));
-            requestBack = callbacks.Back ?? (() => callbacks.Navigate?.Invoke(MobileDestination.Home));
+            requestBack = callbacks.Back ?? (() =>
+            {
+                if (!TryCloseSection())
+                    callbacks.Navigate?.Invoke(MobileDestination.Home);
+            });
 
             PanelSettings panelSettings = Resources.Load<PanelSettings>("UI/Collection Panel Settings");
             if (panelSettings == null)
@@ -249,6 +272,11 @@ namespace Gacha.Presentation
             backAction = new MobileActionControl("settings-back-action", string.Empty, requestBack, MobileActionTone.Quiet);
             TopBar.AddAction(backAction);
             Shell.HeaderSlot.Add(TopBar.Root);
+            NavigationStatus = new Label { name = "settings-navigation-status" };
+            NavigationStatus.AddToClassList("settings-card__status");
+            NavigationStatus.AddToClassList("settings-navigation-status");
+            NavigationStatus.AddToClassList("is-hidden");
+            Shell.HeaderSlot.Add(NavigationStatus);
             systemBack = host.AddComponent<SystemBackNavigation>();
             systemBack.Bind(Document.rootVisualElement, () => { requestBack(); return true; });
 
@@ -258,7 +286,28 @@ namespace Gacha.Presentation
             for (int index = 0; index < Scroll.styleSheets.count; index++)
                 Shell.Root.styleSheets.Add(Scroll.styleSheets[index]);
             Shell.ContentSlot.Add(Scroll);
-            typography = MobileTypography.Bind(Scroll, MobileTypographyProfiles.Settings);
+            typography = MobileTypography.Bind(Shell.Root, MobileTypographyProfiles.Settings);
+
+            hub = RequiredElement("settings-hub");
+            experienceGroup = RequiredLabel("settings-group-experience");
+            contentGroup = RequiredLabel("settings-group-content");
+            supportGroup = RequiredLabel("settings-group-support");
+            accountSection = CreateSection("account", "settings-account-section", "settings.account.title",
+                summary: AccountSummary);
+            sections = new[]
+            {
+                CreateSection("language", "settings-language-card", "settings.language.title", experienceGroup,
+                    () => UiLanguageAction.Label.text + " / " + CardLanguageAction.Label.text),
+                CreateSection("feedback", "settings-experience-card", "settings.hub.feedback",
+                    summary: () => SoundAction.Label.text),
+                CreateSection("download", "settings-download-card", "settings.download.title", contentGroup,
+                    () => WifiOnlyAction.Label.text),
+                CreateSection("recovery", "settings-recovery-card", "settings.recovery.title",
+                    summary: () => ImportAction.Label.text),
+                accountSection,
+                CreateSection("diagnostics", "settings-diagnostics-card", "settings.diagnostics.title", supportGroup,
+                    () => ExportDiagnosticsAction.Label.text)
+            };
 
             UiLanguageAction = Add("settings-ui-language-slot", "settings-ui-language-action", callbacks.CycleUiLanguage);
             CardLanguageAction = Add("settings-card-language-slot", "settings-card-language-action", callbacks.CycleCardLanguage);
@@ -368,6 +417,7 @@ namespace Gacha.Presentation
         public MobileActionControl KeepLocalAction { get; }
         public MobileActionControl UseCloudAction { get; }
         public MobileActionControl MergeAction { get; }
+        public Label NavigationStatus { get; }
         public Label LanguageTitle { get; }
         public Label LanguageDescription { get; }
         public Label UiLanguageLabel { get; }
@@ -415,7 +465,12 @@ namespace Gacha.Presentation
             textCardLanguage = cardLanguageId;
             textExperience = experience;
             textWifiOnly = wifiOnly;
-            TopBar.SetText(CardUiText.Get("settings.title"), CardUiText.Get("settings.subtitle"));
+            RefreshPageTitle();
+            experienceGroup.text = CardUiText.Get("settings.hub.experience");
+            contentGroup.text = CardUiText.Get("settings.hub.content");
+            supportGroup.text = CardUiText.Get("settings.hub.support");
+            foreach (SettingsSection section in sections)
+                section.Entry.SetLabel(CardUiText.Get(section.TitleKey));
             backAction.SetLabel(CardUiText.Get("common.action.back"));
             LanguageTitle.text = CardUiText.Get("settings.language.title");
             LanguageDescription.text = CardUiText.Get("settings.language.description");
@@ -463,6 +518,8 @@ namespace Gacha.Presentation
             KeepLocalAction.SetLabel(CardUiText.Get("settings.cloud.action.local"));
             UseCloudAction.SetLabel(CardUiText.Get("settings.cloud.action.remote"));
             MergeAction.SetLabel(CardUiText.Get("settings.cloud.action.merge"));
+            foreach (SettingsSection section in sections)
+                section.Summary.text = section.ReadSummary?.Invoke() ?? string.Empty;
             PrimaryNavigation.RefreshText();
         }
 
@@ -495,9 +552,34 @@ namespace Gacha.Presentation
             SaveProtectionStatus.EnableInClassList("is-warning", protectionActive);
         }
 
+        public void SetIdentitySummaryState(MobileSettingsIdentityState state)
+        {
+            identityState = state;
+            accountSection.Summary.text = AccountSummary();
+        }
+
         public void SetCloudVisible(bool visible)
         {
             CloudCard.EnableInClassList("is-hidden", !visible);
+            accountSection.Summary.text = AccountSummary();
+        }
+
+        private string AccountSummary()
+        {
+            if (!CloudCard.ClassListContains("is-hidden"))
+                return CardUiText.Get("settings.cloud.title");
+            if (identityState == MobileSettingsIdentityState.Busy)
+                return CardUiText.Get("settings.identity.status.connecting");
+            return CardUiText.Get(identityState == MobileSettingsIdentityState.Connected
+                ? "settings.hub.connected" : "settings.hub.not_connected");
+        }
+
+        public void RefreshNavigationStatus(bool pending, bool failed)
+        {
+            string message = pending ? CardUiText.Get("common.navigation.loading")
+                : failed ? CardUiText.Get("common.navigation.failed") : string.Empty;
+            SetStatus(NavigationStatus, message, failed);
+            NavigationStatus.EnableInClassList("is-hidden", message.Length == 0);
         }
 
         public void SetNavigationPending(MobileDestination destination)
@@ -507,9 +589,11 @@ namespace Gacha.Presentation
             PrimaryNavigation.SetPending(destination);
             backAction.SetLoading(true);
             backAction.SetEnabled(false);
-            SetStatus(LanguageStatus, CardUiText.Get("common.navigation.loading"));
+            RefreshNavigationStatus(pending: true, failed: false);
             foreach (MobileActionControl action in settingActions)
                 action.SetEnabled(false);
+            foreach (SettingsSection section in sections)
+                section.Entry.SetEnabled(false);
         }
 
         public void ClearNavigationPending()
@@ -548,6 +632,8 @@ namespace Gacha.Presentation
             UseCloudAction.SetEnabled(enabled && conflictAvailable);
             MergeAction.SetEnabled(enabled && conflictAvailable);
             backAction.SetEnabled(enabled);
+            foreach (SettingsSection section in sections)
+                section.Entry.SetEnabled(enabled);
             foreach (MobileDestination destination in Enum.GetValues(typeof(MobileDestination)))
                 PrimaryNavigation.GetAction(destination).SetEnabled(enabled);
         }
@@ -567,11 +653,84 @@ namespace Gacha.Presentation
                 focusedElement.Blur();
             foreach (MobileActionControl action in settingActions)
                 action.Dispose();
+            foreach (SettingsSection section in sections)
+                section.Entry.Dispose();
             backAction.Dispose();
             PrimaryNavigation.Dispose();
             Confirmation.Dispose();
             Shell.Dispose();
             documentRoot?.Clear();
+        }
+
+        public bool TryCloseSection()
+        {
+            if (activeSection == null)
+                return false;
+            SettingsSection previous = activeSection;
+            ShowSection(null);
+            previous.Entry.Root.schedule.Execute(() =>
+            {
+                if (disposed || activeSection != null)
+                    return;
+                Scroll.ScrollTo(previous.Entry.Root);
+                previous.Entry.Root.Focus();
+                MobileAccessibility.RequestFocus("settings/section/" + previous.Id);
+            }).StartingIn(32);
+            return true;
+        }
+
+        internal void BindSettingsSections(MobileAccessibilityPageBindings binding)
+        {
+            foreach (SettingsSection section in sections)
+            {
+                if (section.GroupHeading != null)
+                    binding.Text(section.GroupHeading.name, section.GroupHeading, true);
+                binding.Action("section/" + section.Id, section.Entry, () => section.Summary.text);
+            }
+        }
+
+        private SettingsSection CreateSection(string id, string bodyName, string titleKey,
+            Label heading = null, Func<string> summary = null)
+        {
+            var section = new SettingsSection
+            {
+                Id = id, TitleKey = titleKey, Body = RequiredElement(bodyName), GroupHeading = heading, ReadSummary = summary
+            };
+            string entryName = "settings-open-" + id;
+            section.Entry = Add(entryName + "-slot", entryName, () => ShowSection(section));
+            section.Entry.Root.AddToClassList("settings-hub__row");
+            section.Summary = new Label { pickingMode = PickingMode.Ignore };
+            section.Summary.AddToClassList("settings-hub__summary");
+            section.Entry.Root.Add(section.Summary);
+            var chevron = new Label("›") { pickingMode = PickingMode.Ignore };
+            chevron.AddToClassList("settings-hub__chevron");
+            section.Entry.Root.Add(chevron);
+            return section;
+        }
+
+        private void ShowSection(SettingsSection section)
+        {
+            activeSection = section;
+            hub.EnableInClassList("is-hidden", section != null);
+            foreach (SettingsSection candidate in sections)
+                candidate.Body.EnableInClassList("is-hidden", candidate != section);
+            Scroll.scrollOffset = Vector2.zero;
+            RefreshPageTitle();
+            if (section == null)
+                return;
+            TopBar.Title.schedule.Execute(() =>
+            {
+                if (!disposed && activeSection == section)
+                    MobileAccessibility.RequestFocus("settings/title");
+            }).StartingIn(32);
+        }
+
+        private void RefreshPageTitle()
+        {
+            if (activeSection == null)
+                TopBar.SetText(CardUiText.Get("settings.title"), CardUiText.Get("settings.subtitle"));
+            else
+                TopBar.SetText(CardUiText.Get(activeSection.TitleKey), null);
         }
 
         private MobileActionControl Add(

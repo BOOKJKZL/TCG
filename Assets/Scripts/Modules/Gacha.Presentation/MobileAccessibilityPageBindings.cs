@@ -24,12 +24,12 @@ namespace Gacha.Presentation
             registrations.Add(MobileAccessibility.RegisterText(label, id, () => label.text, heading));
         }
 
-        public void Action(string id, MobileActionControl action)
+        public void Action(string id, MobileActionControl action, Func<string> value = null)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));
             registrations.Add(MobileAccessibility.RegisterButton(action.Root, id,
                 () => action.Label.text, () => action.IsAvailable, () => action.IsSelected,
-                () => action.IsLoading, action.TryActivate));
+                () => action.IsLoading, action.TryActivate, value));
         }
 
         public void Toggle(string id, MobileActionControl action) =>
@@ -120,6 +120,8 @@ namespace Gacha.Presentation
             binding.Text("title", page.TopBar.Title, true);
             binding.Text("subtitle", page.TopBar.Subtitle);
             binding.Action("back", page.BackAction);
+            binding.Text("navigation-status", page.NavigationStatus);
+            page.BindSettingsSections(binding);
             binding.Text("language/title", page.LanguageTitle, true);
             binding.Text("language/description", page.LanguageDescription);
             binding.Text("language/ui", page.UiLanguageLabel);

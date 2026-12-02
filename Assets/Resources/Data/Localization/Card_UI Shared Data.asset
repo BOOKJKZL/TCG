@@ -1383,6 +1383,30 @@ MonoBehaviour:
     m_Key: card.variant.unknown
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445872
+    m_Key: settings.hub.experience
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445873
+    m_Key: settings.hub.content
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445874
+    m_Key: settings.hub.support
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445875
+    m_Key: settings.hub.feedback
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445876
+    m_Key: settings.hub.connected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445877
+    m_Key: settings.hub.not_connected
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
