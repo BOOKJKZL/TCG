@@ -376,6 +376,22 @@ namespace Gacha.Tests.PlayMode
                 Label catalogStatus = document.rootVisualElement.Q<Label>("catalog-status");
                 Assert.That(catalogStatus.text, Does.StartWith("Offline"));
                 Assert.That(catalogStatus.ClassListContains("is-warning"), Is.True);
+                VisualElement initialView = document.visualTreeAsset.CloneTree();
+                initialView.style.position = Position.Absolute;
+                initialView.style.visibility = Visibility.Hidden;
+                document.rootVisualElement.Add(initialView);
+                yield return null;
+                DisplayStyle initialErrorDisplay = initialView.Q("content-error-panel").resolvedStyle.display;
+                initialView.RemoveFromHierarchy();
+                Assert.That(initialErrorDisplay, Is.EqualTo(DisplayStyle.None),
+                    "The scene template must hide an empty catalog error before startup localization completes.");
+                VisualElement filters = document.rootVisualElement.Q("content-filters");
+                Assert.That(filters.resolvedStyle.flexWrap, Is.EqualTo(Wrap.NoWrap),
+                    "Compact filters must not flow into a second, clipped column.");
+                VisualElement generationFilter = filters.Q("content-generation-filter");
+                VisualElement statusFilter = filters.Q("content-install-filter");
+                Assert.That(statusFilter.worldBound.yMin, Is.GreaterThanOrEqualTo(generationFilter.worldBound.yMax));
+                Assert.That(statusFilter.worldBound.xMax, Is.LessThanOrEqualTo(filters.worldBound.xMax));
                 var languageFilter = document.rootVisualElement.Q<DropdownField>("content-language-filter");
                 VisualElement languageInput = languageFilter.Q<VisualElement>(className: "unity-base-popup-field__input");
                 Assert.That(languageFilter.value, Is.Not.Empty);
@@ -1107,7 +1123,8 @@ namespace Gacha.Tests.PlayMode
                 var title = root.Q<Label>("content-title");
                 var status = root.Q<Label>("catalog-status");
                 var empty = root.Q<Label>("content-empty");
-                var errorBody = root.Q<Label>("content-error-body");
+                var errorPanel = root.Q("content-error-panel");
+                var errorBody = errorPanel.Q<Label>("content-error-body");
                 const string englishQueue = "The saved download queue may have changed.";
                 const string chineseQueue = "已保存的下载队列可能有变动。";
                 yield return WaitFor(() => selection.text.Contains(englishQueue),
@@ -1124,6 +1141,10 @@ namespace Gacha.Tests.PlayMode
                 yield return WaitFor(() => controller.InitializationError == provider.Failure &&
                     status.text == "暂时无法继续",
                     "catalog failure");
+                yield return null;
+                Assert.That(errorPanel.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(errorPanel.Q("content-error-retry").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(errorBody.text, Is.Not.Empty);
                 Assert.That(empty.text, Is.EqualTo(errorBody.text));
 
                 languages.SelectUiLanguage("ja");
@@ -1133,6 +1154,12 @@ namespace Gacha.Tests.PlayMode
                     "Japanese catalog failure after switching language");
                 Assert.That(empty.text, Is.EqualTo(errorBody.text));
                 Assert.That(empty.text, Does.Not.Contain(provider.Failure));
+                Assert.That(errorPanel.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+
+                provider.Failure = null;
+                Assert.That(controller.RetryCatalog(), Is.True);
+                yield return WaitFor(() => controller.IsReady &&
+                    errorPanel.resolvedStyle.display == DisplayStyle.None, "successful catalog retry hides the error");
             }
             finally
             {

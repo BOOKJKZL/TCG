@@ -31,7 +31,7 @@
                 <ui:Label name="content-launch-body" class="content-management__launch-body" />
                 <ui:VisualElement name="content-launch-clear" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="content-error-panel" class="player-error-panel is-hidden">
+            <ui:VisualElement name="content-error-panel" class="player-error-panel content-management__error">
                 <ui:Label name="content-error-title" class="player-error-panel__title" />
                 <ui:Label name="content-error-body" class="player-error-panel__body" />
                 <ui:VisualElement class="player-error-panel__actions">

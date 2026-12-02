@@ -1,5 +1,9 @@
 @import url("../Resources/UI/HomeShowcaseTokens.uss");
 
+.content-management__error {
+    display: none;
+}
+
 .content-management.collection-theme {
     background-color: var(--home-canvas);
 }
@@ -52,6 +56,10 @@
     width: auto;
     min-width: 0;
     white-space: normal;
+}
+
+.content-management.collection-theme .mobile-layout--compact .content-management__filters {
+    flex-wrap: nowrap;
 }
 
 .content-management.collection-theme .mobile-layout--compact .content-management__filter {
