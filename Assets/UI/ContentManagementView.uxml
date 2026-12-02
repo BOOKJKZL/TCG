@@ -2,7 +2,7 @@
     <Style src="Styles.uss" />
     <Style src="ContentShowcase.uss" />
     <ui:VisualElement name="content-management" class="content-management-host">
-        <ui:ScrollView name="content-shell" class="content-management__shell" mode="Vertical">
+        <ui:ScrollView name="content-shell" class="content-management__shell" mode="Vertical" vertical-scroller-visibility="AlwaysVisible">
             <ui:VisualElement name="trainer-device-rail" class="trainer-device-rail">
                 <ui:VisualElement class="trainer-device-rail__red" />
                 <ui:VisualElement class="trainer-device-rail__yellow" />
@@ -39,12 +39,19 @@
                     <ui:VisualElement name="content-error-home" class="content-button content-button--quiet" focusable="true"><ui:Label class="content-button__label" /></ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="content-filters" class="content-management__filters">
+            <ui:VisualElement class="content-management__filters content-management__browse">
                 <ui:TextField name="content-search" class="content-management__search" />
+                <ui:VisualElement name="content-filter-toggle" class="content-button content-button--quiet">
+                    <ui:Label class="content-button__label" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="content-filters" class="content-management__filters content-management__extra-filters">
                 <ui:DropdownField name="content-language-filter" class="content-management__filter" />
                 <ui:DropdownField name="content-generation-filter" class="content-management__filter" />
                 <ui:DropdownField name="content-install-filter" class="content-management__filter" />
             </ui:VisualElement>
+            <ui:Label name="content-empty" class="content-management__empty" />
+            <ui:ListView name="package-list" class="content-management__list" virtualization-method="DynamicHeight" selection-type="None" />
             <ui:VisualElement name="content-selection" class="content-management__selection">
                 <ui:Label name="content-selection-summary" class="content-management__selection-summary" />
                 <ui:Toggle name="content-wifi-only" class="content-management__wifi-only" />
@@ -55,14 +62,22 @@
                     <ui:VisualElement name="select-filtered-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
                     <ui:VisualElement name="clear-selection-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
                     <ui:VisualElement name="download-selected-button" class="content-button content-button--primary"><ui:Label class="content-button__label" /></ui:VisualElement>
-                    <ui:VisualElement name="queue-pause-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
-                    <ui:VisualElement name="queue-resume-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
-                    <ui:VisualElement name="queue-retry-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
-                    <ui:VisualElement name="queue-cancel-button" class="content-button content-button--danger"><ui:Label class="content-button__label" /></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="content-queue-actions" class="content-management__selection-actions content-management__queue-actions">
+                    <ui:VisualElement class="content-management__queue-action">
+                        <ui:VisualElement name="queue-pause-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="content-management__queue-action">
+                        <ui:VisualElement name="queue-resume-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="content-management__queue-action">
+                        <ui:VisualElement name="queue-retry-button" class="content-button content-button--quiet"><ui:Label class="content-button__label" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="content-management__queue-action">
+                        <ui:VisualElement name="queue-cancel-button" class="content-button content-button--danger"><ui:Label class="content-button__label" /></ui:VisualElement>
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="content-empty" class="content-management__empty" />
-            <ui:ListView name="package-list" class="content-management__list" virtualization-method="DynamicHeight" selection-type="None" />
         </ui:ScrollView>
     </ui:VisualElement>
 </ui:UXML>

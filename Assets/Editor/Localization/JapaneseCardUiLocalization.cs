@@ -72,6 +72,8 @@ internal static class JapaneseCardUiLocalization
             ["content.catalog.loading"] = "利用可能なコンテンツを確認しています…",
             ["content.catalog.loaded"] = "{0} 個のコンテンツパックを利用できます。",
             ["content.catalog.loaded_one"] = "{0} 個のコンテンツパックを利用できます。",
+            ["content.filter.show"] = "絞り込み",
+            ["content.filter.hide"] = "絞り込みを閉じる",
             ["content.catalog.empty"] = "このカタログにはダウンロード可能なコンテンツがありません。",
             ["content.catalog.unavailable"] = "コンテンツカタログを利用できません: {0}",
             ["content.catalog.not_configured"] = "リモートコンテンツはまだ設定されていません。",

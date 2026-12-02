@@ -420,7 +420,7 @@ namespace Gacha.Presentation
             return Localized(
                 $"目录更新完成：{count} 个内容包{(cached ? "（离线缓存）" : "")}。请选择后再确认下载。",
                 $"カタログ準備完了：{count} パック{(cached ? "（オフラインキャッシュ）" : "")}。選択後にダウンロードを確認してください。",
-                $"Catalog ready: {count} packs{(cached ? " (offline cache)" : "")}. Choose a pack before confirming a download.");
+                $"Catalog ready: {count} {(count == 1 ? "pack" : "packs")}{(cached ? " (offline cache)" : "")}. Choose a pack before confirming a download.");
         }
 
         private void OnUiLanguageChanged(string _) => RefreshText();
@@ -464,13 +464,15 @@ namespace Gacha.Presentation
             recommendationName.text = recommendation.Entry.Metadata.GetDisplayName(
                 zh ? "zh-cn" : ja ? "ja" : "en",
                 recommendation.Entry.Package.PackageId);
+            int requiredPacks = recommendation.Selection.PackageIds.Count;
             recommendationDetail.text = string.Format(
                 zh ? "下载 {0} · 安装 {1} · 需要 {2} 个内容包" :
                 ja ? "ダウンロード {0} · インストール {1} · 必要 {2} パック" :
-                "{0} download · {1} installed · {2} required pack(s)",
+                requiredPacks == 1 ? "{0} download · {1} installed · {2} required pack" :
+                "{0} download · {1} installed · {2} required packs",
                 FormatBytes(recommendation.Selection.DownloadBytes),
                 FormatBytes(recommendation.Selection.InstalledBytes),
-                recommendation.Selection.PackageIds.Count);
+                requiredPacks);
         }
 
         private string Localized(string zh, string ja, string en)

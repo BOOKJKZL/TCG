@@ -1477,6 +1477,14 @@ MonoBehaviour:
     m_Localized: "Selected series"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445889
+    m_Localized: "Filters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445890
+    m_Localized: "Hide filters"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

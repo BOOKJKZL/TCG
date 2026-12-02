@@ -41,6 +41,8 @@ namespace Gacha.Presentation
                 ["content.action.remove"] = "Remove",
                 ["content.action.confirm_remove"] = "Confirm remove",
                 ["content.filter.search"] = "Search name or set number",
+                ["content.filter.show"] = "Filters",
+                ["content.filter.hide"] = "Hide filters",
                 ["content.filter.language"] = "Card language",
                 ["content.filter.generation"] = "Generation",
                 ["content.filter.install"] = "Status",
@@ -330,7 +332,7 @@ namespace Gacha.Presentation
         private IUiThreadDispatcher dispatcher;
         private ExperienceSettingsService experienceSettings;
         private VisualElement pageRoot;
-        private VisualElement shell;
+        private ScrollView shell;
         private MobilePageShell mobilePageShell;
         private MobileTypographyBinding typography;
         private MobileTopBar mobileTopBar;
@@ -345,6 +347,8 @@ namespace Gacha.Presentation
             new Dictionary<string, (VisualElement, Label, Label)>(StringComparer.Ordinal);
         private ListView packageList;
         private MobileAccessibilityPageBindings accessibility;
+        private VisualElement filterPanel;
+        private VisualElement queueActions;
         private TextField searchFilter;
         private DropdownField languageFilter;
         private DropdownField generationFilter;
@@ -360,6 +364,7 @@ namespace Gacha.Presentation
         private Label launchBody;
         private MobileActionControl backAction;
         private MobileActionControl refreshAction;
+        private MobileActionControl filterAction;
         private MobileActionControl selectFilteredAction;
         private MobileActionControl clearSelectionAction;
         private MobileActionControl downloadSelectedAction;
@@ -675,6 +680,7 @@ namespace Gacha.Presentation
         private void OnDestroy()
         {
             destroyed = true;
+            shell?.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnLibraryViewportChanged);
             accessibility?.Dispose();
             accessibility = null;
             systemBack?.DisposeBinding();
@@ -720,6 +726,7 @@ namespace Gacha.Presentation
         {
             backAction?.Dispose();
             refreshAction?.Dispose();
+            filterAction?.Dispose();
             selectFilteredAction?.Dispose();
             clearSelectionAction?.Dispose();
             downloadSelectedAction?.Dispose();
@@ -733,6 +740,7 @@ namespace Gacha.Presentation
             primaryNavigation?.Dispose();
             backAction = null;
             refreshAction = null;
+            filterAction = null;
             selectFilteredAction = null;
             clearSelectionAction = null;
             downloadSelectedAction = null;
@@ -753,8 +761,10 @@ namespace Gacha.Presentation
             VisualElement legacyRoot = uiDocument.rootVisualElement.Q<VisualElement>("content-management");
             if (legacyRoot == null)
                 throw new InvalidOperationException("ContentManagementView.uxml is not attached to the UIDocument.");
-            shell = legacyRoot.Q<VisualElement>("content-shell");
+            shell = legacyRoot.Q<ScrollView>("content-shell");
             packageList = legacyRoot.Q<ListView>("package-list");
+            filterPanel = legacyRoot.Q<VisualElement>("content-filters");
+            queueActions = legacyRoot.Q<VisualElement>("content-queue-actions");
             searchFilter = legacyRoot.Q<TextField>("content-search");
             languageFilter = legacyRoot.Q<DropdownField>("content-language-filter");
             generationFilter = legacyRoot.Q<DropdownField>("content-generation-filter");
@@ -769,6 +779,7 @@ namespace Gacha.Presentation
             VisualElement legacyHeader = legacyRoot.Q<VisualElement>(className: "content-management__header");
             VisualElement backRoot = legacyRoot.Q<VisualElement>("back-button");
             VisualElement refreshRoot = legacyRoot.Q<VisualElement>("refresh-button");
+            VisualElement filterRoot = legacyRoot.Q<VisualElement>("content-filter-toggle");
             VisualElement selectFilteredRoot = legacyRoot.Q<VisualElement>("select-filtered-button");
             VisualElement clearSelectionRoot = legacyRoot.Q<VisualElement>("clear-selection-button");
             VisualElement downloadSelectedRoot = legacyRoot.Q<VisualElement>("download-selected-button");
@@ -782,7 +793,8 @@ namespace Gacha.Presentation
             VisualElement errorRetryRoot = legacyRoot.Q<VisualElement>("content-error-retry");
             VisualElement errorHomeRoot = legacyRoot.Q<VisualElement>("content-error-home");
             VisualElement clearLaunchRoot = legacyRoot.Q<VisualElement>("content-launch-clear");
-            if (shell == null || packageList == null || searchFilter == null ||
+            if (shell == null || packageList == null || filterPanel == null || queueActions == null ||
+                filterRoot == null || searchFilter == null ||
                 languageFilter == null || generationFilter == null || installFilter == null ||
                 wifiOnlyToggle == null || selectionSummaryLabel == null || selectFilteredRoot == null ||
                 clearSelectionRoot == null || downloadSelectedRoot == null ||
@@ -797,6 +809,7 @@ namespace Gacha.Presentation
 
             backAction = new MobileActionControl(backRoot, BackToMenu);
             refreshAction = new MobileActionControl(refreshRoot, RefreshClicked);
+            filterAction = new MobileActionControl(filterRoot, ToggleFilters);
             errorRetryAction = new MobileActionControl(errorRetryRoot, () => RetryCatalog());
             errorHomeAction = new MobileActionControl(errorHomeRoot, BackToMenu);
             clearLaunchAction = new MobileActionControl(clearLaunchRoot, ClearRecommendedLaunch);
@@ -810,7 +823,6 @@ namespace Gacha.Presentation
             downloadPreview = new VisualElement { name = "download-series-preview", pickingMode = PickingMode.Ignore };
             downloadPreview.AddToClassList("content-download-preview");
             downloadPreviewCover = new PackageCover();
-            downloadPreview.Add(downloadPreviewCover.Root);
             var previewCopy = new VisualElement { pickingMode = PickingMode.Ignore };
             previewCopy.AddToClassList("content-download-preview__copy");
             downloadPreviewCaption = new Label { pickingMode = PickingMode.Ignore };
@@ -822,6 +834,7 @@ namespace Gacha.Presentation
             previewCopy.Add(downloadPreviewCaption);
             previewCopy.Add(downloadPreviewName);
             downloadPreview.Add(previewCopy);
+            downloadPreview.Add(downloadPreviewCover.Root);
             MobileTypography.Bind(downloadPreview, MobileTypographyProfiles.Shared);
             mobilePageShell.ContentSlot.Add(downloadPreview);
             legacyRoot.Clear();
@@ -894,7 +907,21 @@ namespace Gacha.Presentation
             confirmationPresenter.Sheet.Content.Add(downloadConfirmationDetails);
             MobileTypography.Bind(confirmationPresenter.Root, MobileTypographyProfiles.Shared);
             mobilePageShell.ModalLayer.Add(confirmationPresenter.Root);
+            shell.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
+            shell.contentViewport.RegisterCallback<GeometryChangedEvent>(OnLibraryViewportChanged);
             packageList.virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight;
+            ScrollView packageScroll = packageList.Q<ScrollView>();
+            if (packageScroll != null)
+            {
+                packageScroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
+                packageScroll.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
+                packageScroll.nestedInteractionKind = ScrollView.NestedInteractionKind.ForwardScrolling;
+                packageScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(evt =>
+                {
+                    if (evt.newRect.height > 0f)
+                        packageScroll.contentContainer.style.minHeight = evt.newRect.height;
+                });
+            }
             // DynamicHeight uses this only until actual rows are measured. Match
             // the USS minimum instead of creating a screenful of 22px placeholders
             // (and install coordinators) before our larger cards finish layout.
@@ -916,6 +943,29 @@ namespace Gacha.Presentation
             ApplyLocalizedChrome();
         }
 
+        private void OnLibraryViewportChanged(GeometryChangedEvent evt)
+        {
+            float viewportHeight = evt.newRect.height;
+            if (!(viewportHeight > 0f))
+                return;
+
+            // UI Toolkit derives the touch range from content height minus the viewport.
+            // Short content should have a zero range instead of permitting a negative offset.
+            shell.contentContainer.style.minHeight = viewportHeight;
+            UpdatePackageViewportHeight(viewportHeight);
+        }
+
+        private void UpdatePackageViewportHeight(float viewportHeight)
+        {
+            if (!(viewportHeight > 0f))
+                return;
+
+            // Leave room for browsing and batch actions while giving multiple rows
+            // space to fit on tall screens. The inner list stays bounded for virtualization.
+            float maximumHeight = displayedItems.Count > 1 ? 1040f : 420f;
+            packageList.style.height = Mathf.Clamp(viewportHeight * 0.64f, 240f, maximumHeight);
+        }
+
         private void ConfigureAccessibility(Label errorTitle, Label errorBody)
         {
             accessibility = new MobileAccessibilityPageBindings(pageRoot, "content");
@@ -931,6 +981,7 @@ namespace Gacha.Presentation
             accessibility.Action("error-home", errorHomeAction);
             accessibility.Action("clear-recommendation", clearLaunchAction);
             accessibility.Search("search", searchFilter);
+            accessibility.Action("filters", filterAction);
             accessibility.Choice("language", languageFilter);
             accessibility.Choice("generation", generationFilter);
             accessibility.Choice("install-filter", installFilter);
@@ -1150,6 +1201,8 @@ namespace Gacha.Presentation
                     : L("content.filter.empty");
                 emptyState.style.display = empty ? DisplayStyle.Flex : DisplayStyle.None;
                 packageList.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
+                if (!empty)
+                    UpdatePackageViewportHeight(shell.contentViewport.layout.height);
                 IsReady = true;
                 InitializationError = null;
                 ApplyReadyCatalogStatus();
@@ -1419,12 +1472,10 @@ namespace Gacha.Presentation
                 ? "content.action.confirm_cellular"
                 : "content.action.download_selected"));
             ConfigureGlobalAction(downloadSelectedAction, canAttemptDownload);
-            ConfigureGlobalAction(queuePauseAction, queueSnapshot?.RunningCount > 0);
-            ConfigureGlobalAction(queueResumeAction,
-                queueSnapshot?.Paused == true && canAttemptDownload);
-            ConfigureGlobalAction(queueRetryAction,
-                queueSnapshot?.FailedCount > 0 && canAttemptDownload);
-            ConfigureGlobalAction(queueCancelAction,
+            ConfigureQueueActions(
+                queueSnapshot?.RunningCount > 0,
+                queueSnapshot?.Paused == true && canAttemptDownload,
+                queueSnapshot?.FailedCount > 0 && canAttemptDownload,
                 queueSnapshot != null && queueSnapshot.Items.Count > 0 && !queueSnapshot.IsComplete);
 
             foreach (VisualElement element in packageList
@@ -1767,6 +1818,21 @@ namespace Gacha.Presentation
             KeepRenderNodeStable(action);
         }
 
+        private void ConfigureQueueActions(bool pause, bool resume, bool retry, bool cancel)
+        {
+            ConfigureQueueSlot(queuePauseAction, pause);
+            ConfigureQueueSlot(queueResumeAction, resume);
+            ConfigureQueueSlot(queueRetryAction, retry);
+            ConfigureQueueSlot(queueCancelAction, cancel);
+            queueActions.EnableInClassList("has-actions", pause || resume || retry || cancel);
+        }
+
+        private static void ConfigureQueueSlot(MobileActionControl action, bool available)
+        {
+            ConfigureGlobalAction(action, available);
+            action.Root.parent.EnableInClassList("is-visible", available);
+        }
+
         private void CreateInstallQueue()
         {
             var queue = new ContentPackageInstallQueue(
@@ -1839,10 +1905,7 @@ namespace Gacha.Presentation
             ConfigureGlobalAction(selectFilteredAction, false);
             ConfigureGlobalAction(clearSelectionAction, false);
             ConfigureGlobalAction(downloadSelectedAction, false);
-            ConfigureGlobalAction(queuePauseAction, false);
-            ConfigureGlobalAction(queueResumeAction, false);
-            ConfigureGlobalAction(queueRetryAction, false);
-            ConfigureGlobalAction(queueCancelAction, false);
+            ConfigureQueueActions(false, false, false, false);
             emptyState.style.display = DisplayStyle.Flex;
             PlayerUiError safeError = playerError ?? PlayerUiErrorMapper.FromDetail(
                 InitializationError,
@@ -2484,6 +2547,7 @@ namespace Gacha.Presentation
             backAction.SetLabel(CardUiText.Get("common.action.back"));
             refreshAction.SetLabel(L("content.action.refresh"));
             searchFilter.label = L("content.filter.search");
+            RefreshFilterAction();
             languageFilter.label = L("content.filter.language");
             generationFilter.label = L("content.filter.generation");
             installFilter.label = L("content.filter.install");
@@ -2516,6 +2580,18 @@ namespace Gacha.Presentation
             if (localized.TryGetValue(key, out string value))
                 return value;
             return EnglishFallbacks.TryGetValue(key, out string fallback) ? fallback : key;
+        }
+
+        private void ToggleFilters()
+        {
+            filterPanel.EnableInClassList("is-expanded", !filterPanel.ClassListContains("is-expanded"));
+            RefreshFilterAction();
+        }
+
+        private void RefreshFilterAction()
+        {
+            bool expanded = filterPanel.ClassListContains("is-expanded");
+            filterAction.SetLabel(L(expanded ? "content.filter.hide" : "content.filter.show"));
         }
 
         private void ApplyReadyCatalogStatus()

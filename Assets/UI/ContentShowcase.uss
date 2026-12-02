@@ -33,6 +33,38 @@
     background-color: var(--home-aura-inner);
 }
 
+.content-management__extra-filters,
+.content-management__queue-actions,
+.content-management__queue-action {
+    display: none;
+}
+
+.content-management__extra-filters.is-expanded,
+.content-management__queue-actions.has-actions,
+.content-management__queue-action.is-visible {
+    display: flex;
+}
+
+#content-shell > .unity-scroll-view__content-and-vertical-scroll-container > .unity-scroll-view__vertical-scroller:disabled,
+#package-list .unity-scroll-view__vertical-scroller:disabled {
+    visibility: hidden;
+}
+
+#content-filter-toggle {
+    min-height: 48px;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.content-management .mobile-layout--compact #content-filter-toggle {
+    align-self: flex-start;
+    margin: 8px 0 0 0;
+}
+
+.content-management.collection-theme .content-management__selection {
+    background-color: var(--home-aura-inner);
+}
+
 .content-management.collection-theme .content-package-row.is-selected {
     border-color: var(--home-accent);
     background-color: var(--home-selected);
@@ -82,9 +114,9 @@
     right: 0;
     top: 0;
     bottom: 0;
-    padding: 14px;
-    flex-direction: row;
-    align-items: flex-start;
+    padding: 18px;
+    flex-direction: column;
+    align-items: center;
     background-color: var(--home-aura-outer);
 }
 
@@ -93,12 +125,22 @@
 }
 
 .content-download-preview__copy {
-    flex-grow: 1;
+    width: 100%;
+    max-width: 640px;
     min-width: 0;
+    flex-shrink: 0;
 }
 
 .content-download-preview .mobile-sheet__body {
     margin-top: 0;
+    -unity-text-align: middle-center;
+}
+
+.content-download-preview > .content-package-cover {
+    width: 150px;
+    height: 204px;
+    margin: 12px 0 0 0;
+    border-radius: 14px;
 }
 
 .content-download-preview__caption {

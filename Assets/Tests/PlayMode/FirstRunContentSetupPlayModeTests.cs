@@ -300,6 +300,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(recommendation, Is.Not.Null);
                 Assert.That(recommendation.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 Assert.That(setup.Q<Label>("setup-recommendation-name").text, Is.EqualTo("Starter"));
+                Assert.That(setup.Q<Label>("setup-catalog").text, Does.StartWith("Catalog ready: 1 pack."));
+                Assert.That(setup.Q<Label>("setup-recommendation-detail").text, Does.EndWith("1 required pack"));
                 Assert.That(remote.LoadCalls, Is.EqualTo(1));
                 Assert.That(ApplicationServices.Languages.RequestedContentLanguageId, Is.EqualTo("en"));
                 Assert.That(ContentLaunchRequest.ConsumeRecommendation(), Is.Null,

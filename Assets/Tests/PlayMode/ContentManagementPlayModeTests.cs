@@ -386,6 +386,14 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(initialErrorDisplay, Is.EqualTo(DisplayStyle.None),
                     "The scene template must hide an empty catalog error before startup localization completes.");
                 VisualElement filters = document.rootVisualElement.Q("content-filters");
+                VisualElement filterToggle = document.rootVisualElement.Q("content-filter-toggle");
+                Assert.That(filters.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(ActionText(filterToggle), Is.EqualTo("Filters"));
+                SendPointerDown(filterToggle);
+                SendPointerUp(filterToggle);
+                yield return null;
+                Assert.That(filters.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(ActionText(filterToggle), Is.EqualTo("Hide filters"));
                 Assert.That(filters.resolvedStyle.flexWrap, Is.EqualTo(Wrap.NoWrap),
                     "Compact filters must not flow into a second, clipped column.");
                 VisualElement generationFilter = filters.Q("content-generation-filter");
@@ -408,6 +416,10 @@ namespace Gacha.Tests.PlayMode
                 safeAreaRoot.AddToClassList("mobile-layout--compact");
                 yield return null;
                 yield return null;
+                SendPointerDown(filterToggle);
+                SendPointerUp(filterToggle);
+                yield return null;
+                Assert.That(filters.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 Assert.That(document.rootVisualElement.Query<Button>().ToList(), Is.Empty,
                     "The content page must not enter UI Toolkit's unstable native Button render path on Android.");
                 AssertStableActionControl(document.rootVisualElement.Q<VisualElement>("refresh-button"));
@@ -570,6 +582,10 @@ namespace Gacha.Tests.PlayMode
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That(controller.GetPackageState(SuccessId), Is.EqualTo(ContentPackageOperationState.Paused));
+                yield return null;
+                yield return null;
+                Assert.That(document.rootVisualElement.Q("package-" + SuccessId), Is.SameAs(successRow),
+                    "The paused package row must keep its attached action controls.");
                 Assert.That(download.enabledSelf, Is.True);
                 Assert.That(pause.enabledSelf, Is.True);
                 Assert.That(cancel.enabledSelf, Is.True);
@@ -787,12 +803,15 @@ namespace Gacha.Tests.PlayMode
                 }
                 Assert.That(page.Q<Label>("catalog-status").text, Is.EqualTo("1 content pack available."));
                 Assert.That(packageRow, Is.Not.Null);
+                Assert.That(page.Q("package-list").worldBound.yMin,
+                    Is.LessThan(page.Q("content-selection").worldBound.yMin));
+                Assert.That(page.Q("content-queue-actions").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 VisualElement libraryCover = packageRow.Q("package-cover");
                 Assert.That(libraryCover.resolvedStyle.backgroundImage.texture, Is.Not.Null);
                 Assert.That(packageRow.Q("download-button").ClassListContains("content-button--primary"), Is.True);
                 Assert.That(packageRow.Q("remove-button").ClassListContains("content-button--quiet"), Is.True);
                 if (capture != null)
-                    yield return capture.Capture("content-library-scale", "system-font-100", page);
+                    yield return capture.Capture("content-library-scale-100", "system-font-100", page);
 
                 controller.SelectAllFilteredPackages();
                 var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
@@ -815,12 +834,14 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(preview.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 Assert.That(previewName.text, Is.EqualTo(longPackageName));
                 Assert.That(previewName.resolvedStyle.fontSize, Is.EqualTo(17f));
+                Assert.That(preview.Q("package-cover").resolvedStyle.width,
+                    Is.GreaterThan(libraryCover.resolvedStyle.width * 2f));
                 Assert.That(value.text, Does.Contain(longPackageName));
                 Assert.That(caption.resolvedStyle.fontSize, Is.EqualTo(17f));
                 Assert.That(value.resolvedStyle.fontSize, Is.EqualTo(17f));
                 Assert.That(back.resolvedStyle.fontSize, Is.EqualTo(16f));
                 if (capture != null)
-                    yield return capture.Capture("content-download-scale", "system-font-100", page);
+                    yield return capture.Capture("content-download-scale-100", "system-font-100", page);
 
                 fontScale.Set(2f);
                 yield return null;
@@ -835,14 +856,14 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(textSize.y, Is.GreaterThan(34f * 1.5f));
                 Assert.That(value.contentRect.height, Is.GreaterThanOrEqualTo(textSize.y - 1f));
                 if (capture != null)
-                    yield return capture.Capture("content-download-scale", "system-font-200", page);
+                    yield return capture.Capture("content-download-scale-200", "system-font-200", page);
 
                 session.Refresh();
                 Assert.That(session.TryActivate("content/confirmation/cancel"), Is.True);
                 Assert.That(confirmation.IsVisible, Is.False);
                 Assert.That(preview.ClassListContains("is-visible"), Is.False);
                 if (capture != null)
-                    yield return capture.Capture("content-library-scale", "system-font-200", page);
+                    yield return capture.Capture("content-library-scale-200", "system-font-200", page);
                 session.Refresh();
                 Assert.That(session.TryActivate("content/download-selected"), Is.True);
 
@@ -960,6 +981,8 @@ namespace Gacha.Tests.PlayMode
         [UnityTest]
         public IEnumerator ContentScene_BatchSelectionDownloadsAllPackagesAndUpdatesCapacity()
         {
+            var fontScale = new TestFontScaleSource();
+            using IDisposable fontScaleOverride = MobileTypography.OverrideSourceForTests(fontScale);
             var lifecycle = new Lifecycle();
             var factory = new OperationFactory(lifecycle, false);
             var network = new Network();
@@ -991,13 +1014,58 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
 
                 Assert.That(controller.IsReady, Is.True, controller.InitializationError);
+                UIDocument document = controller.GetComponent<UIDocument>();
+                VisualElement initialRoot = document.rootVisualElement;
+                VisualElement page = initialRoot.Q("content-management");
+                var viewport = new VisualElement();
+                viewport.style.width = 720f;
+                viewport.style.height = 1600f;
+                initialRoot.Clear();
+                initialRoot.Add(viewport);
+                viewport.Add(page);
+                using CoreNeutralSceneCapture capture = CoreNeutralSceneCapture.BeginForFixedViewport(document, viewport,
+                    "Two independent content packages and the library's two scroll boundaries.");
+                ScrollView shell = page.Q<ScrollView>("content-shell");
+                ListView packages = page.Q<ListView>("package-list");
+                ScrollView packageScroll = packages.Q<ScrollView>();
+                yield return null;
+                yield return null;
+                Assert.That(shell.touchScrollBehavior, Is.EqualTo(ScrollView.TouchScrollBehavior.Clamped));
+                Assert.That(packageScroll.touchScrollBehavior, Is.EqualTo(ScrollView.TouchScrollBehavior.Clamped));
+                Assert.That(packageScroll.nestedInteractionKind,
+                    Is.EqualTo(ScrollView.NestedInteractionKind.ForwardScrolling));
+                Assert.That(shell.verticalScroller.highValue, Is.GreaterThanOrEqualTo(-1f));
+                Assert.That(packageScroll.verticalScroller.highValue, Is.GreaterThanOrEqualTo(-1f));
+                shell.scrollOffset = new Vector2(0f, -200f);
+                packageScroll.scrollOffset = new Vector2(0f, -200f);
+                Assert.That(shell.scrollOffset.y, Is.EqualTo(0f).Within(1f));
+                Assert.That(packageScroll.scrollOffset.y, Is.EqualTo(0f).Within(1f));
+                foreach (string packageId in new[] { SuccessId, RetryId })
+                {
+                    VisualElement row = packages.Q("package-" + packageId);
+                    Assert.That(row, Is.Not.Null, packageId);
+                    AssertContained(packageScroll.contentViewport.worldBound, row.worldBound, packageId);
+                }
+                yield return capture.Capture("content-library-two-packs", "both-rows-visible", page);
+
+                float tallListHeight = packages.layout.height;
+                viewport.style.height = 840f;
+                fontScale.Set(2f);
+                yield return null;
+                yield return null;
+                Assert.That(packages.layout.height, Is.LessThan(tallListHeight));
+                Assert.That(shell.verticalScroller.highValue, Is.GreaterThan(0f),
+                    "The outer page must still scroll to batch actions on a short screen at 200% text.");
+                viewport.style.height = 1600f;
+                fontScale.Set(1f);
+                yield return null;
+                yield return null;
                 controller.SelectAllFilteredPackages();
                 Assert.That(controller.SelectedPackageCount, Is.EqualTo(2));
                 Assert.That(controller.SelectionSummary.DownloadBytes, Is.EqualTo(200));
                 Assert.That(controller.SelectionSummary.InstalledBytes, Is.EqualTo(400));
                 Assert.That(controller.DownloadPreflight.Status,
                     Is.EqualTo(ContentDownloadPreflightStatus.Ready));
-                VisualElement initialRoot = controller.GetComponent<UIDocument>().rootVisualElement;
                 var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
                     .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
                 const string downloadSelected = "content/download-selected";
@@ -1026,6 +1094,10 @@ namespace Gacha.Tests.PlayMode
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That(controller.QueueSnapshot?.RunningCount, Is.EqualTo(1));
+                Assert.That(initialRoot.Q("content-queue-actions").ClassListContains("has-actions"), Is.True);
+                Assert.That(initialRoot.Q("queue-pause-button").parent.ClassListContains("is-visible"), Is.True);
+                Assert.That(initialRoot.Q("queue-resume-button").parent.ClassListContains("is-visible"), Is.False);
+                Assert.That(initialRoot.Q("queue-retry-button").parent.ClassListContains("is-visible"), Is.False);
                 ContentPackageQueueItemSnapshot waiting = controller.QueueSnapshot.Items.Single(
                     item => item.State == ContentPackageQueueItemState.Queued);
                 VisualElement waitingRow = initialRoot.Q("package-" + waiting.PackageId);
@@ -1073,7 +1145,8 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
 
                 Assert.That(controller.QueueSnapshot, Is.Not.Null);
-                Assert.That(controller.QueueSnapshot.IsComplete, Is.True);
+                Assert.That(controller.QueueSnapshot.IsComplete, Is.True,
+                    string.Join(", ", controller.QueueSnapshot.Items.Select(item => $"{item.PackageId}={item.State}")));
                 Assert.That(controller.QueueSnapshot.SucceededCount, Is.EqualTo(2));
                 Assert.That(controller.QueueSnapshot.FailedCount, Is.Zero);
                 Assert.That(controller.IsPackageInstalled(SuccessId), Is.True);
@@ -1083,6 +1156,7 @@ namespace Gacha.Tests.PlayMode
 
                 VisualElement root = controller.GetComponent<UIDocument>().rootVisualElement;
                 Assert.That(root.Q<Label>("content-selection-summary").text, Does.Contain("2 selected"));
+                Assert.That(root.Q("content-queue-actions").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 foreach (string name in new[]
                          {
                              "select-filtered-button", "clear-selection-button", "download-selected-button",

@@ -1486,6 +1486,14 @@ MonoBehaviour:
     m_Localized: "選択中のシリーズ"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445889
+    m_Localized: "絞り込み"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445890
+    m_Localized: "絞り込みを閉じる"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
