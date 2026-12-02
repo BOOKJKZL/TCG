@@ -367,6 +367,9 @@
 
 .pokedex-artwork__status {
     font-size: 15px;
+    margin-top: 6px;
+    margin-left: 8px;
+    margin-right: 8px;
     max-width: 220px;
     color: var(--ui-text-secondary);
     white-space: normal;

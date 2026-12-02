@@ -74,6 +74,9 @@
                     <ui:VisualElement name="reveal-card" class="gacha-reveal-card">
                         <ui:VisualElement name="reveal-aura" class="gacha-reveal-aura" />
                         <ui:VisualElement name="reveal-art-slot" class="gacha-reveal-card__art" />
+                        <ui:VisualElement class="gacha-reveal-card__back" picking-mode="Ignore">
+                            <ui:VisualElement class="gacha-reveal-card__back-mark" picking-mode="Ignore" />
+                        </ui:VisualElement>
                         <ui:Label name="reveal-new-badge" class="gacha-reveal-card__badge" />
                     </ui:VisualElement>
                     <ui:Label name="reveal-name" class="gacha-reveal-card__name" />
@@ -91,6 +94,7 @@
                 <ui:VisualElement name="summary-stage" class="gacha-stage gacha-summary is-hidden">
                     <ui:Label name="summary-title" class="gacha-stage__title" />
                     <ui:Label name="summary-metadata" class="gacha-stage__hint" />
+                    <ui:VisualElement name="summary-artwork" class="gacha-summary-artwork" picking-mode="Ignore" />
                     <ui:ScrollView name="summary-list" class="gacha-summary-list" mode="Vertical" />
                     <ui:VisualElement class="gacha-summary__actions">
                         <ui:VisualElement name="open-again-button" class="gacha-button gacha-button--primary">

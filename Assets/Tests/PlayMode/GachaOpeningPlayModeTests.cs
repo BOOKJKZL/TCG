@@ -509,6 +509,11 @@ namespace Gacha.Tests.PlayMode
                 while (revealStage.resolvedStyle.display != DisplayStyle.Flex && Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That((bool)GetProperty(controller, "ArePackParticlesRunning"), Is.False);
+                VisualElement cardBack = revealStage.Q<VisualElement>(className: "gacha-reveal-card__back");
+                Assert.That(cardBack.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(cardBack.worldBound.height, Is.GreaterThan(100f));
+                Assert.That(revealStage.Q<VisualElement>("reveal-art-slot").resolvedStyle.display,
+                    Is.EqualTo(DisplayStyle.None), "The next printing must remain hidden until its first reveal.");
 
                 int openedCardCount = (int)GetProperty(controller, "LastOpenedCardCount");
                 Assert.That(openedCardCount, Is.EqualTo(11));
@@ -534,6 +539,7 @@ namespace Gacha.Tests.PlayMode
                 while ((int)GetProperty(controller, "CachedTextureCount") == 0 && Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That((int)GetProperty(controller, "RevealedCount"), Is.EqualTo(openedCardCount));
+                Assert.That(cardBack.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 Assert.That(document.rootVisualElement.Q<VisualElement>("reveal-card").resolvedStyle.alignSelf,
                     Is.EqualTo(Align.Center));
@@ -565,6 +571,17 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(cues, Does.Contain(FeedbackCue.CollectionNew));
                 var accessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
                     .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                VisualElement summaryArtwork = document.rootVisualElement.Q<VisualElement>("summary-artwork");
+                var resultPreviews = (List<AsyncCardImageView>)GetPrivateField(controller, "summaryPreviews");
+                Assert.That(resultPreviews.Count, Is.EqualTo(3));
+                Assert.That(resultPreviews.Select(preview => preview.Printing.Id).Distinct().Count(), Is.EqualTo(3));
+                deadline = Time.realtimeSinceStartup + 5f;
+                while (resultPreviews.Any(preview => preview.State == AsyncCardImageState.Loading) &&
+                       Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                Assert.That(resultPreviews.Any(preview => preview.State == AsyncCardImageState.Ready), Is.True);
+                if (visualCapture != null)
+                    yield return visualCapture.Capture("gacha-printing-summary", "One saved pack; visible printing previews; full ordered result rows", summaryArtwork);
                 AssertSummaryReadingOrder(document.rootVisualElement, accessibility, openedCardCount);
                 ApplicationServices.Languages.SelectUiLanguage("zh");
                 yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("summary-title").text == "开包完成", "Chinese summary title");
@@ -712,6 +729,7 @@ namespace Gacha.Tests.PlayMode
                     Is.EqualTo("Batch complete"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-metadata").text,
                     Does.Contain("10 packs").And.Contain("110 cards"));
+                Assert.That(resultPreviews.Count, Is.EqualTo(3));
                 AssertSummaryReadingOrder(document.rootVisualElement, accessibility, 110);
                 Assert.That((int)GetProperty(controller, "RecentHistoryCount"), Is.EqualTo(4));
                 Assert.That(document.rootVisualElement.Q<Label>("opening-statistics").text,
@@ -729,6 +747,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(accessibility.Model.Nodes.Any(node =>
                     node.Id.StartsWith("gacha/summary-card/", StringComparison.Ordinal)), Is.False);
                 Assert.That(document.rootVisualElement.Q<ScrollView>("summary-list").childCount, Is.Zero);
+                Assert.That(summaryArtwork.childCount, Is.Zero);
+                Assert.That(resultPreviews, Is.Empty);
                 int productsBeforeMalformedCommit = store.ProductsOpened;
                 store.ReturnMismatchedAwardsOnce = true;
                 Assert.That(InvokeBool(controller, "PrepareSelectedProduct"), Is.True);

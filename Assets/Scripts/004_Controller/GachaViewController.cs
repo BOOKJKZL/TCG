@@ -100,6 +100,7 @@ public sealed class GachaViewController : MonoBehaviour
     private VisualElement summaryStage;
     private ListView productList;
     private ScrollView summaryList;
+    private VisualElement summaryArtwork;
     private VisualElement openingHistory;
     private Label title;
     private Label subtitle;
@@ -141,6 +142,7 @@ public sealed class GachaViewController : MonoBehaviour
     private MobileActionControl errorHomeAction;
     private readonly List<MobileActionControl> ruleSourceActions = new List<MobileActionControl>();
     private readonly List<IDisposable> summaryRowAccessibility = new List<IDisposable>();
+    private readonly List<AsyncCardImageView> summaryPreviews = new List<AsyncCardImageView>();
 
     private AsyncCardImageView selectedImage;
     private AsyncCardImageView revealImage;
@@ -236,6 +238,7 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility?.Dispose();
         accessibility = null;
         summaryRowAccessibility.Clear();
+        ClearSummaryArtwork();
         if (productList != null)
             productList.selectionChanged -= OnProductSelectionChanged;
         DisposeRuleSourceActions();
@@ -553,6 +556,7 @@ public sealed class GachaViewController : MonoBehaviour
         packStage.style.display = DisplayStyle.Flex;
         revealStage.style.display = DisplayStyle.None;
         summaryStage.style.display = DisplayStyle.None;
+        ClearSummaryArtwork();
         packShell.style.opacity = 1f;
         packShell.style.scale = new Scale(Vector3.one);
         packCarousel.SetPresentation(selectedTheme.PackPresentation);
@@ -689,6 +693,7 @@ public sealed class GachaViewController : MonoBehaviour
         revealIndex++;
         RevealEntry entry = revealEntries[revealIndex];
         revealImage.Bind(entry.Printing);
+        revealCard.RemoveFromClassList("is-face-down");
         revealName.text = DisplayName(entry.Printing, entry.Printing.Identity.LanguageId);
         revealMetadata.text = RevealMetadata(entry.Printing, entry.Award.CurrentCount);
         revealNewBadge.text = entry.Award.IsNew
@@ -839,6 +844,7 @@ public sealed class GachaViewController : MonoBehaviour
         summaryStage = Required<VisualElement>("summary-stage");
         productList = Required<ListView>("product-list");
         summaryList = Required<ScrollView>("summary-list");
+        summaryArtwork = Required<VisualElement>("summary-artwork");
         openingHistory = Required<VisualElement>("opening-history");
         title = mobileTopBar.Title;
         subtitle = mobileTopBar.Subtitle;
@@ -1302,6 +1308,7 @@ public sealed class GachaViewController : MonoBehaviour
         summaryStage.style.display = DisplayStyle.None;
         revealIndex = -1;
         revealImage.Unbind();
+        revealCard.AddToClassList("is-face-down");
         revealAura.RemoveFromClassList("is-highlighted");
         revealAura.style.opacity = 0f;
         revealAura.style.scale = new Scale(Vector3.one);
@@ -1326,8 +1333,10 @@ public sealed class GachaViewController : MonoBehaviour
         revealAnimating = false;
         pageState = GachaPageState.Summary;
         revealStage.style.display = DisplayStyle.None;
+        revealImage.Unbind();
         ApplySummaryText();
         BuildSummaryList();
+        BuildSummaryArtwork();
         summaryStage.style.display = DisplayStyle.Flex;
         ApplyActionAvailability();
         if (currentBatchOutcome.Inventory.NewPrintingCount > 0)
@@ -1376,6 +1385,35 @@ public sealed class GachaViewController : MonoBehaviour
         summaryList.Clear();
     }
 
+    private void BuildSummaryArtwork()
+    {
+        ClearSummaryArtwork();
+        var shownPrintings = new HashSet<string>(StringComparer.Ordinal);
+        foreach (RevealEntry entry in revealEntries)
+        {
+            PrintingDefinition printing = entry.Printing;
+            if (string.IsNullOrWhiteSpace(printing.ImageRelativePath) || !shownPrintings.Add(printing.Id))
+                continue;
+            var preview = new AsyncCardImageView(textureCache, decorative: true);
+            preview.Element.AddToClassList("gacha-summary-artwork__card");
+            preview.Element.AddToClassList("gacha-summary-artwork__card--" + summaryPreviews.Count);
+            summaryPreviews.Add(preview);
+            summaryArtwork.Add(preview.Element);
+            preview.Bind(printing);
+            if (summaryPreviews.Count == 3)
+                break;
+        }
+        summaryArtwork.EnableInClassList("is-empty", summaryPreviews.Count == 0);
+    }
+
+    private void ClearSummaryArtwork()
+    {
+        foreach (AsyncCardImageView preview in summaryPreviews)
+            preview.Dispose();
+        summaryPreviews.Clear();
+        summaryArtwork?.Clear();
+    }
+
     private void ShowSelectionPage()
     {
         pendingConfirmationCount = 0;
@@ -1397,6 +1435,7 @@ public sealed class GachaViewController : MonoBehaviour
         revealStage.style.display = DisplayStyle.None;
         summaryStage.style.display = DisplayStyle.None;
         ClearSummaryRows();
+        ClearSummaryArtwork();
         packCarousel?.Reset();
         revealImage?.Unbind();
         if (revealAura != null)

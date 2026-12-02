@@ -718,6 +718,7 @@ namespace Gacha.Pokemon.Presentation
             accessibility.ListPosition("introduced-forms-position", introducedFormsList, () => introducedFormsHeading.text);
             accessibility.Action("detail-back", detailBackAction);
             accessibility.Text("detail-name", detailName, true);
+            accessibility.Text("detail-artwork-unavailable", detailArtStatus);
             accessibility.Text("detail-number", detailNumber);
             accessibility.Text("detail-genus", detailGenus);
             accessibility.Text("detail-debut", detailDebut);
@@ -1217,16 +1218,21 @@ namespace Gacha.Pokemon.Presentation
             if (artworkView == null)
                 return;
             PokemonArtworkEntry entry = FindArtwork(form);
+            bool hasArtwork = entry != null;
+            SetVisible(detailArtNumber, !hasArtwork);
+            SetVisible(detailArtStatus, !hasArtwork);
+            SetVisible(artworkView.Element, hasArtwork);
+            if (!hasArtwork)
+            {
+                artworkView.Unbind();
+                detailArtStatus.text = CardUiText.Get("card_image.error.not_installed");
+                return;
+            }
             artworkView.Bind(ArtworkPrinting(form, entry));
-            detailArtNumber.style.display = entry == null ? DisplayStyle.Flex : DisplayStyle.None;
-            detailArtStatus.style.display = DisplayStyle.None;
         }
 
         private static PrintingDefinition ArtworkPrinting(PokemonFormDefinition form, PokemonArtworkEntry entry)
         {
-            string relativePath = entry == null
-                ? null
-                : form.IntroducedGenerationId + "/" + entry.RelativePath;
             return new PrintingDefinition(
                 "pokemon-artwork:" + form.Id,
                 "pokemon-artwork-item:" + form.Id,
@@ -1238,8 +1244,8 @@ namespace Gacha.Pokemon.Presentation
                     "artwork"),
                 "artwork",
                 form.Names,
-                relativePath,
-                entry?.Sha256);
+                form.IntroducedGenerationId + "/" + entry.RelativePath,
+                entry.Sha256);
         }
 
         public void ShowAllSpeciesCards(bool value)

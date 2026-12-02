@@ -525,6 +525,27 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(returnedSecondColumnTile, Is.Not.Null,
                     "Returning from a second-column species must scroll to its containing grid line.");
 
+                var missingArtwork = (HashSet<string>)GetPrivateField(controller, "missingArtworkCatalogs");
+                missingArtwork.Add("generation-2");
+                Assert.That(controller.SelectGeneration("generation-2"), Is.True);
+                controller.SetSearch("152");
+                Assert.That(controller.OpenSpecies("pokemon-species:152"), Is.True);
+                yield return null;
+                yield return null;
+                Label fallbackNumber = root.Q<Label>("pokedex-art-number");
+                Label fallbackStatus = root.Q<Label>("pokedex-art-status");
+                Assert.That(fallbackNumber.text, Is.EqualTo("#152"));
+                Assert.That(fallbackStatus.text, Is.EqualTo(CardUiText.Get("card_image.error.not_installed")));
+                Assert.That(fallbackStatus.worldBound.yMin, Is.GreaterThanOrEqualTo(fallbackNumber.worldBound.yMax));
+                Assert.That(root.Q<VisualElement>("pokedex-art-slot").Q<VisualElement>("async-card-image")
+                    .resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                Assert.That(session.TryActivate("pokedex/detail-back"), Is.True);
+                yield return null;
+                Assert.That(root.Q<VisualElement>("pokedex-list-page").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(speciesSearch.value, Is.EqualTo("152"));
+
                 controller.Close();
                 UIFeedbackService.Configure(true, false, 1f, true);
                 Assert.That(controller.Open(), Is.True);

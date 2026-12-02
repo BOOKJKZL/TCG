@@ -1061,6 +1061,36 @@
     height: 420px;
 }
 
+.gacha-reveal-card__back {
+    display: none;
+    width: 300px;
+    height: 420px;
+    align-items: center;
+    justify-content: center;
+    border-width: 3px;
+    border-radius: 18px;
+    border-color: var(--home-empty-border);
+    background-color: var(--home-aura-outer);
+}
+
+.gacha-reveal-card.is-face-down .gacha-reveal-card__back {
+    display: flex;
+}
+
+.gacha-reveal-card.is-face-down .gacha-reveal-card__art {
+    display: none;
+}
+
+.gacha-reveal-card__back-mark {
+    width: 92px;
+    height: 122px;
+    border-width: 4px;
+    border-radius: 12px;
+    border-color: var(--home-accent);
+    background-color: var(--home-selected);
+    rotate: -12deg;
+}
+
 .gacha-reveal-card__badge {
     position: absolute;
     right: 0;
@@ -1096,6 +1126,38 @@
 .gacha-summary {
     align-items: stretch;
     justify-content: flex-start;
+}
+
+.gacha-summary-artwork {
+    flex-shrink: 0;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.gacha-summary-artwork.is-empty {
+    display: none;
+}
+
+.gacha-summary-artwork .gacha-summary-artwork__card {
+    width: 24%;
+    max-width: 146px;
+    height: 192px;
+    margin: 0 4px;
+    background-color: var(--home-aura-inner);
+}
+
+.gacha-summary-artwork .gacha-summary-artwork__card.is-failed {
+    display: none;
+}
+
+.gacha-summary-artwork__card--0 {
+    rotate: -7deg;
+}
+
+.gacha-summary-artwork__card--2 {
+    rotate: 7deg;
 }
 
 .gacha-summary-list {
@@ -1883,7 +1945,8 @@
     height: 380px;
 }
 
-.gacha-opening .mobile-layout--compact .gacha-reveal-card__art .async-card-image {
+.gacha-opening .mobile-layout--compact .gacha-reveal-card__art .async-card-image,
+.gacha-opening .mobile-layout--compact .gacha-reveal-card__back {
     width: 260px;
     height: 364px;
 }
