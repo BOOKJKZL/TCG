@@ -1517,6 +1517,46 @@ MonoBehaviour:
     m_Localized: "Continue revealing"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445899
+    m_Localized: "Most recent"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445900
+    m_Localized: "Earlier openings"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445901
+    m_Localized: "Saved"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445902
+    m_Localized: "View cards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445903
+    m_Localized: "Individual card results are unavailable for this record."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445904
+    m_Localized: "Some saved cards are missing from your installed card content."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445905
+    m_Localized: "Opening results"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445906
+    m_Localized: "#{0} · {1} · {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445907
+    m_Localized: "Packs opened · {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445908
+    m_Localized: "Resuming continues the reveal and keeps your saved cards and pack totals unchanged."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

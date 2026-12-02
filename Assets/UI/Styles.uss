@@ -794,20 +794,40 @@
 }
 
 .gacha-opening-history-page,
-.gacha-opening-history-list {
+.gacha-opening-history-list,
+.gacha-opening-history-result {
     flex-grow: 1;
     min-height: 0;
 }
 
+.gacha-history-group {
+    margin-top: 10px;
+    margin-bottom: 10px;
+    padding-bottom: 4px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--ui-outline);
+}
+
 .gacha-history-card {
-    flex-direction: row;
-    align-items: center;
-    padding: 16px;
+    flex-direction: column;
+    padding: 14px;
     margin-bottom: 12px;
     border-width: 1px;
     border-radius: 18px;
     border-color: var(--ui-outline);
     background-color: var(--ui-surface);
+}
+
+.gacha-history-card__summary,
+.gacha-opening-recovery__pack {
+    flex-direction: row;
+    align-items: center;
+}
+
+.gacha-history-card .gacha-summary-row__copy,
+.gacha-opening-recovery__pack .gacha-summary-row__copy {
+    min-width: 0;
+    flex-shrink: 1;
 }
 
 .gacha-history-card__art {
@@ -816,29 +836,89 @@
     height: 92px;
     margin-right: 16px;
     border-radius: 9px;
-    background-color: var(--ui-primary-soft);
+    background-color: var(--ui-raised);
+}
+
+.gacha-history-card__saved {
+    margin-left: 8px;
+    align-self: flex-start;
+}
+
+.gacha-history-card__result {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-color: var(--ui-outline);
+}
+
+.gacha-history-card__result .gacha-button {
+    align-self: flex-end;
+}
+
+.gacha-opening-history-result .gacha-summary-list {
+    margin-top: 12px;
+    flex-grow: 1;
+    min-height: 0;
 }
 
 .gacha-opening-recovery-page {
     min-height: 0;
 }
 
+.gacha-opening-recovery__layout {
+    padding-top: 12px;
+    padding-bottom: 10px;
+}
+
+.gacha-opening-recovery__lead {
+    flex-grow: 1;
+    flex-shrink: 0;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.gacha-opening-recovery__lead .gacha-stage__title,
+.gacha-opening-recovery__lead .gacha-stage__hint {
+    -unity-text-align: upper-center;
+    max-width: 100%;
+}
+
+.gacha-opening-recovery__artwork-stage {
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 236px;
+    height: 236px;
+    margin: 14px 0;
+    border-radius: 118px;
+    background-color: var(--ui-raised);
+}
+
 .gacha-opening-recovery__artwork {
-    align-self: center;
-    width: 148px;
-    height: 200px;
-    margin-top: 26px;
-    margin-bottom: 22px;
+    width: 140px;
+    height: 198px;
 }
 
 .gacha-opening-recovery__pack {
-    padding: 18px;
-    margin-top: 14px;
-    margin-bottom: 22px;
+    flex-shrink: 0;
+    padding: 14px;
 }
 
-.gacha-opening-recovery-page .gacha-button {
+.gacha-opening-recovery__note {
+    padding: 12px;
+    margin: 10px 0 14px;
+    border-radius: 12px;
+    background-color: var(--ui-raised);
+}
+
+.gacha-opening-recovery__actions {
+    flex-shrink: 0;
+}
+
+.gacha-opening-recovery__actions .gacha-button {
     margin-bottom: 8px;
+    flex-shrink: 0;
 }
 
 .gacha-odds-row {

@@ -1491,6 +1491,46 @@ MonoBehaviour:
     m_Key: gacha.recovery.continue
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445899
+    m_Key: gacha.history.latest
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445900
+    m_Key: gacha.history.older
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445901
+    m_Key: gacha.opening.saved_badge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445902
+    m_Key: gacha.history.view_cards
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445903
+    m_Key: gacha.history.no_card_details
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445904
+    m_Key: gacha.history.content_missing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445905
+    m_Key: gacha.history.result_title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445906
+    m_Key: gacha.history.card_metadata
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445907
+    m_Key: gacha.recovery.pack_count
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445908
+    m_Key: gacha.recovery.no_duplicate
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

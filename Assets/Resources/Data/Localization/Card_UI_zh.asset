@@ -1508,6 +1508,46 @@ MonoBehaviour:
     m_Localized: "继续揭晓"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445899
+    m_Localized: "最近一次"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445900
+    m_Localized: "更早的记录"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445901
+    m_Localized: "已保存"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445902
+    m_Localized: "查看卡牌"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445903
+    m_Localized: "这笔记录没有逐张卡牌明细。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445904
+    m_Localized: "已安装的资料缺少这次开出的部分卡牌。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445905
+    m_Localized: "开包结果"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445906
+    m_Localized: "#{0} · {1} · {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445907
+    m_Localized: "上次开包 · {0} 包"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445908
+    m_Localized: "继续只恢复揭晓进度，库存和开包次数保持原值。"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -772,6 +772,13 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(records[0].ProductCount, Is.EqualTo(10));
                 Assert.That(records[0].CardCount, Is.EqualTo(110));
                 Assert.That(resultsList.childCount, Is.EqualTo(110));
+                yield return WaitForLocalizedUi(() => historyList.Q<Label>(className: "gacha-history-group") != null,
+                    "Opening history renders its newest group");
+                Assert.That(historyList.Q<Label>(className: "gacha-history-group").text, Is.EqualTo("Most recent"));
+                Assert.That(historyList.Query<Label>().ToList().Any(label =>
+                    label.text == "Individual card results are unavailable for this record."), Is.True);
+                Assert.That(historyList.Query<VisualElement>(name: "gacha-opening-history-view-cards").ToList().All(action =>
+                    action.resolvedStyle.display == DisplayStyle.None), Is.True);
                 accessibility.Refresh();
                 Assert.That(accessibility.Model.Nodes.Any(node =>
                     node.Id.StartsWith("gacha/opening-record/", StringComparison.Ordinal)), Is.True);
@@ -951,6 +958,127 @@ namespace Gacha.Tests.PlayMode
             }
             finally
             {
+                if (hadProgress) PlayerPrefs.SetString(preference, previousProgress);
+                else PlayerPrefs.DeleteKey(preference);
+                PlayerPrefs.Save();
+                UIFeedbackService.Configure(previousReduceMotion, UIFeedbackService.HapticsEnabled,
+                    UIFeedbackService.AnimationSpeed, UIFeedbackService.SoundEnabled);
+                catalogOverride.SetValue(null, previousCatalog);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DefaultStore_ViewingOlderResultDoesNotChangeTheNewestReveal()
+        {
+            const string preference = "gacha.opening.presentation";
+            Type controllerType = Type.GetType("GachaViewController, Gacha.Runtime.Controllers", true);
+            PropertyInfo catalogOverride = controllerType.GetProperty("CatalogProviderOverride");
+            object previousCatalog = catalogOverride.GetValue(null);
+            bool previousReduceMotion = UIFeedbackService.ReduceMotion;
+            bool hadProgress = PlayerPrefs.HasKey(preference);
+            string previousProgress = PlayerPrefs.GetString(preference);
+            CoreNeutralSceneCapture visualCapture = null;
+            using var save = new IsolatedPlayerSave();
+            save.Initialize();
+            try
+            {
+                PlayerPrefs.DeleteKey(preference);
+                UIFeedbackService.Configure(true, UIFeedbackService.HapticsEnabled,
+                    UIFeedbackService.AnimationSpeed, UIFeedbackService.SoundEnabled);
+                catalogOverride.SetValue(null, new OpeningCatalog());
+                yield return SceneManager.LoadSceneAsync("003_GachaScene", LoadSceneMode.Single);
+                var controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
+                yield return WaitForLocalizedUi(() => (bool)GetProperty(controller, "IsReady"), "Opening ready");
+                Assert.That(InvokeBool(controller, "PrepareSelectedProduct"), Is.True);
+                Assert.That(InvokeBool(controller, "TearPack"), Is.True);
+                yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Revealing",
+                    "Older opening committed");
+                Assert.That(InvokeBool(controller, "RevealAllCards"), Is.True);
+                var root = controller.GetComponent<UIDocument>().rootVisualElement;
+                string[] olderNames = root.Q<ScrollView>("summary-list").Children()
+                    .Select(row => row.Q<Label>(className: "gacha-summary-row__name").text).ToArray();
+                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                Assert.That(InvokeBool(controller, "PrepareTenProducts"), Is.True);
+                Assert.That(InvokeBool(controller, "TearPack"), Is.True);
+                yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Revealing",
+                    "Newest opening committed");
+                Assert.That(InvokeBool(controller, "RevealNextCard"), Is.True);
+                yield return WaitForLocalizedUi(() => PlayerPrefs.GetString(preference, string.Empty)
+                    .EndsWith(":1:reveal", StringComparison.Ordinal), "Newest opening reveal saved");
+
+                var service = (ProductOpeningService)GetPrivateField(controller, "openingService");
+                ProductOpeningHistoryEntry[] records = service.GetOpeningHistory().ToArray();
+                Assert.That(records.Select(entry => entry.ProductCount), Is.EqualTo(new[] { 10, 1 }));
+                string newestProgress = PlayerPrefs.GetString(preference);
+                Assert.That(newestProgress, Is.EqualTo(records[0].TransactionId + ":1:reveal"));
+                save.VerifyReload(2);
+                Assert.That(save.InventoryField<Dictionary<string, int>>("PacksOpened").Values.Single(), Is.EqualTo(11));
+                string snapshot = save.InventorySnapshot;
+
+                yield return SceneManager.LoadSceneAsync("003_GachaScene", LoadSceneMode.Single);
+                controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
+                yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Recovery",
+                    "Newest incomplete opening restores");
+                var document = controller.GetComponent<UIDocument>();
+                root = document.rootVisualElement;
+                var viewport = new VisualElement();
+                viewport.style.width = 720f;
+                viewport.style.height = 1600f;
+                VisualElement host = root.Q("gacha-opening");
+                root.Clear();
+                root.Add(viewport);
+                viewport.Add(host);
+                visualCapture = CoreNeutralSceneCapture.BeginForFixedViewport(document, viewport,
+                    "DefaultStore_ViewingOlderResultDoesNotChangeTheNewestReveal; local committed cards");
+                yield return null;
+                yield return null;
+                var recovery = root.Q<ScrollView>("gacha-opening-recovery-page");
+                VisualElement continueButton = recovery.Q("gacha-recovery-continue");
+                VisualElement resultButton = recovery.Q("gacha-recovery-results");
+                Assert.That(continueButton.worldBound.yMin,
+                    Is.GreaterThan(recovery.contentViewport.worldBound.yMin + recovery.contentViewport.worldBound.height * 0.70f));
+                Assert.That(recovery.contentViewport.worldBound.Contains(resultButton.worldBound.center), Is.True);
+                yield return visualCapture.Capture("gacha-opening-recovery-tall", "Latest incomplete opening and bottom actions",
+                    recovery);
+                byte[] inventoryBeforeReview = File.ReadAllBytes(save.SavePath);
+                Assert.That(((MobileActionControl)GetPrivateField(controller, "recoveryHistoryAction")).TryActivate(),
+                    Is.True);
+                var list = root.Q<ListView>("gacha-opening-history-list");
+                list.ScrollToItem(1);
+                Label olderGroup = null;
+                yield return WaitForLocalizedUi(() =>
+                {
+                    olderGroup = list.Query<Label>(className: "gacha-history-group").ToList()
+                        .FirstOrDefault(label => label.resolvedStyle.display == DisplayStyle.Flex &&
+                            label.text == CardUiText.Get("gacha.history.older"));
+                    return olderGroup != null;
+                }, "The older group contains a bound row");
+                VisualElement detailButton = olderGroup.parent.Q("gacha-opening-history-view-cards");
+                Assert.That(detailButton.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                SendTap(detailButton);
+                var viewed = (ProductOpeningHistoryEntry)GetPrivateField(controller, "historyViewedEntry");
+                Assert.That(viewed?.TransactionId, Is.EqualTo(records[1].TransactionId));
+                Assert.That(root.Q<ScrollView>("gacha-opening-history-result-list").Children()
+                    .Select(row => row.Q<Label>(className: "gacha-summary-row__name").text), Is.EqualTo(olderNames));
+                yield return visualCapture.Capture("gacha-opening-history-older-result", "The older transaction's saved cards",
+                    root.Q("gacha-opening-history-result"));
+                Assert.That(PlayerPrefs.GetString(preference), Is.EqualTo(newestProgress));
+                Assert.That(File.ReadAllBytes(save.SavePath), Is.EqualTo(inventoryBeforeReview));
+                Assert.That(save.InventorySnapshot, Is.EqualTo(snapshot));
+
+                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                Assert.That(GetPrivateField(controller, "historyViewedEntry"), Is.Null);
+                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Recovery"));
+                Assert.That(((MobileActionControl)GetPrivateField(controller, "recoveryContinueAction")).TryActivate(),
+                    Is.True);
+                Assert.That(GetProperty(controller, "RevealedCount"), Is.EqualTo(1));
+                Assert.That(PlayerPrefs.GetString(preference), Is.EqualTo(newestProgress));
+                Assert.That(save.InventorySnapshot, Is.EqualTo(snapshot));
+            }
+            finally
+            {
+                visualCapture?.Dispose();
                 if (hadProgress) PlayerPrefs.SetString(preference, previousProgress);
                 else PlayerPrefs.DeleteKey(preference);
                 PlayerPrefs.Save();
