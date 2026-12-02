@@ -1,4 +1,5 @@
 @import url("CoreNeutralTokens.uss");
+@import url("HomeShowcaseTokens.uss");
 
 .pokedex-overlay {
     position: absolute;
@@ -578,4 +579,69 @@
 .pokedex-action--primary:focus .pokedex-action__label,
 .pokedex-scope-action.is-selected:focus .pokedex-action__label {
     border-bottom-color: var(--ui-on-primary);
+}
+
+.pokedex-overlay.collection-theme .pokedex-mobile-page {
+    background-color: var(--home-canvas);
+}
+
+.pokedex-overlay.collection-theme .mobile-top-bar__title,
+.pokedex-overlay.collection-theme .pokedex-introduced-forms__heading,
+.pokedex-overlay.collection-theme .pokedex-row__name,
+.pokedex-overlay.collection-theme .pokedex-card-row__name,
+.pokedex-overlay.collection-theme .pokedex-detail__name,
+.pokedex-overlay.collection-theme .pokedex-detail__description,
+.pokedex-overlay.collection-theme .pokedex-section__heading {
+    color: var(--home-text);
+}
+
+.pokedex-overlay.collection-theme .pokedex-row__number,
+.pokedex-overlay.collection-theme .pokedex-detail__number {
+    color: var(--home-accent-ink);
+}
+
+.pokedex-overlay.collection-theme .pokedex-filters,
+.pokedex-overlay.collection-theme .pokedex-species-tile,
+.pokedex-overlay.collection-theme .pokedex-form-row,
+.pokedex-overlay.collection-theme .pokedex-card-tile,
+.pokedex-overlay.collection-theme .pokedex-detail__hero,
+.pokedex-overlay.collection-theme .pokedex-related-header,
+.pokedex-overlay.collection-theme .pokedex-section,
+.pokedex-overlay.collection-theme .pokedex-artwork {
+    border-color: var(--home-card-border);
+}
+
+.pokedex-overlay.collection-theme .pokedex-species-tile,
+.pokedex-overlay.collection-theme .pokedex-artwork {
+    background-color: var(--home-aura-inner);
+}
+
+.pokedex-overlay.collection-theme .pokedex-field .unity-base-text-field__input,
+.pokedex-overlay.collection-theme .pokedex-field .unity-base-popup-field__input {
+    border-color: var(--home-card-border);
+    background-color: var(--ui-surface);
+}
+
+.pokedex-overlay.collection-theme .pokedex-action--quiet {
+    border-color: var(--home-card-border);
+    background-color: var(--home-selected);
+}
+
+.pokedex-overlay.collection-theme .pokedex-action--primary,
+.pokedex-overlay.collection-theme .pokedex-form-action.is-selected,
+.pokedex-overlay.collection-theme .pokedex-scope-action.is-selected {
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.pokedex-overlay.collection-theme .pokedex-action--primary .pokedex-action__label,
+.pokedex-overlay.collection-theme .pokedex-scope-action.is-selected .pokedex-action__label,
+.pokedex-overlay.collection-theme .pokedex-form-action.is-selected .mobile-action__label {
+    color: var(--ui-on-primary);
+}
+
+.pokedex-overlay.collection-theme .pokedex-species-tile:focus .pokedex-row__name,
+.pokedex-overlay.collection-theme .pokedex-form-row:focus .pokedex-row__name,
+.pokedex-overlay.collection-theme .pokedex-card-tile:focus .pokedex-card-row__name {
+    color: var(--home-accent-ink);
 }

@@ -84,6 +84,13 @@ namespace Gacha.Presentation
             document.panelSettings = panel;
             document.sortingOrder = 100;
             document.visualTreeAsset = view;
+            if (document.parentUI != null)
+            {
+                // A nested document does not stretch automatically. The home shell
+                // was added at runtime, so put the setup overlay above it explicitly.
+                document.rootVisualElement.StretchToParentSize();
+                document.rootVisualElement.BringToFront();
+            }
             root = document.rootVisualElement.Q<VisualElement>("first-run-content");
             typography = MobileTypography.Bind(root, MobileTypographyProfiles.FirstRun);
             systemBack = gameObject.AddComponent<SystemBackNavigation>();

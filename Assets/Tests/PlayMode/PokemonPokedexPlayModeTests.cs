@@ -31,6 +31,7 @@ namespace Gacha.Tests.PlayMode
                 document.panelSettings = panel;
                 VisualElement root = document.rootVisualElement;
                 root.AddToClassList("pokedex-overlay");
+                root.AddToClassList("collection-theme");
                 root.style.display = DisplayStyle.Flex;
                 root.styleSheets.Add(Resources.Load<StyleSheet>("UI/PokedexStyles"));
                 var button = new VisualElement { name = "focused-disabled-primary" };
@@ -50,8 +51,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(button.panel.focusController.focusedElement, Is.SameAs(button));
                 Assert.That(label.ClassListContains("is-disabled"), Is.True);
                 Assert.That(button.resolvedStyle.backgroundColor, Is.EqualTo(stableBackground));
-                Assert.That(ColorUtility.ToHtmlStringRGB(stableBackground), Is.EqualTo("2563EB"));
-                Assert.That(ColorUtility.ToHtmlStringRGB(label.resolvedStyle.color), Is.EqualTo("EAF0FF"));
+                Assert.That(ColorUtility.ToHtmlStringRGB(stableBackground), Is.EqualTo("087F87"));
+                Assert.That(ColorUtility.ToHtmlStringRGB(label.resolvedStyle.color), Is.EqualTo("FFFFFF"));
                 double first = RelativeLuminance(label.resolvedStyle.color);
                 double second = RelativeLuminance(stableBackground);
                 Assert.That((Math.Max(first, second) + 0.05d) / (Math.Min(first, second) + 0.05d),
@@ -154,8 +155,8 @@ namespace Gacha.Tests.PlayMode
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That(pageRoot.Q<Label>("pokedex-title").text, Is.EqualTo(japaneseTitle));
-                AssertCoreNeutralText(pageRoot.Q<Label>("pokedex-title"),
-                    pageRoot.Q<VisualElement>("mobile-top-bar"), "#14171A", "Pokédex title");
+                AssertReadablePalette(pageRoot.Q<Label>("pokedex-title"),
+                    pageRoot.Q<VisualElement>("mobile-top-bar"), "#34465C", "Pokédex title");
 
                 ListView speciesList = pageRoot.Q<ListView>("pokedex-species-list");
                 deadline = Time.realtimeSinceStartup + 3f;
@@ -179,10 +180,10 @@ namespace Gacha.Tests.PlayMode
                     Assert.That(tile.worldBound.height, Is.GreaterThanOrEqualTo(48f));
                     Assert.That(tile.worldBound.xMin, Is.GreaterThanOrEqualTo(safeContent.xMin - 1f));
                     Assert.That(tile.worldBound.xMax, Is.LessThanOrEqualTo(safeContent.xMax + 1f));
-                    AssertCoreNeutralText(tile.Q<Label>(className: "pokedex-row__name"),
-                        tile, "#14171A", "species name");
-                    AssertCoreNeutralText(tile.Q<Label>(className: "pokedex-row__number"),
-                        tile, "#2563EB", "species number");
+                    AssertReadablePalette(tile.Q<Label>(className: "pokedex-row__name"),
+                        tile, "#34465C", "species name", "#EAF5F6");
+                    AssertReadablePalette(tile.Q<Label>(className: "pokedex-row__number"),
+                        tile, "#006D75", "species number", "#EAF5F6");
                 }
                 Color stableBorder = tiles[0].resolvedStyle.borderLeftColor;
                 tiles[0].Focus();
@@ -626,13 +627,13 @@ namespace Gacha.Tests.PlayMode
                         .ToList().Single(element => element.ClassListContains("is-selected"));
                     var formAction = selectedForm.userData as MobileActionControl;
                     Assert.That(formAction, Is.Not.Null);
-                    AssertCoreNeutralText(formAction.Label, selectedForm, "#FFFFFF", "selected form", "#2563EB");
+                    AssertReadablePalette(formAction.Label, selectedForm, "#FFFFFF", "selected form", "#087F87");
                     Color selectedBackground = selectedForm.resolvedStyle.backgroundColor;
                     selectedForm.Focus();
                     formAction.SetEnabled(false);
                     yield return null;
                     Assert.That(selectedForm.resolvedStyle.backgroundColor, Is.EqualTo(selectedBackground));
-                    AssertCoreNeutralText(formAction.Label, selectedForm, "#EAF0FF", "focused disabled form", "#2563EB");
+                    AssertReadablePalette(formAction.Label, selectedForm, "#FFFFFF", "focused disabled form", "#087F87");
                     formAction.SetEnabled(true);
                     selectedForm.Blur();
                     yield return null;
@@ -766,7 +767,7 @@ namespace Gacha.Tests.PlayMode
             target.GetType().GetField(
                 name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(target);
 
-        private static void AssertCoreNeutralText(Label text, VisualElement surface, string expectedHex, string description,
+        private static void AssertReadablePalette(Label text, VisualElement surface, string expectedHex, string description,
             string expectedSurfaceHex = "#FFFFFF")
         {
             Assert.That(text, Is.Not.Null, description);

@@ -2495,6 +2495,16 @@
     background-color: var(--home-aura-outer);
 }
 
+.gacha-opening-host .gacha-pack-shell,
+.gacha-opening-host .gacha-reveal-card {
+    align-self: center;
+    max-width: 100%;
+}
+
+.gacha-opening-host .gacha-reveal-card__name {
+    -unity-text-align: middle-center;
+}
+
 .gacha-opening-host .interactive-pack__focus-ring.is-focused,
 .gacha-opening-host .interactive-pack-carousel__slot:focus .interactive-pack__focus-ring {
     border-color: var(--home-accent);

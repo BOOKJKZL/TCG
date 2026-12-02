@@ -1,0 +1,77 @@
+@import url("../Resources/UI/HomeShowcaseTokens.uss");
+
+.collection-browser-host.collection-theme,
+.collection-browser-host.collection-theme .collection-browser {
+    background-color: var(--home-canvas);
+}
+
+.collection-theme .collection-browser .mobile-top-bar__title,
+.collection-theme .collection-browser .browser-row__title,
+.collection-theme .collection-browser .card-page__title,
+.collection-theme .collection-browser .card-tile__name,
+.collection-theme .collection-browser .collection-detail__name {
+    color: var(--home-text);
+}
+
+.collection-theme .collection-browser .browser-row__metadata,
+.collection-theme .collection-browser .card-page__count,
+.collection-theme .collection-browser .collection-detail__metadata {
+    color: var(--home-secondary);
+}
+
+.collection-theme .collection-browser .set-row,
+.collection-theme .collection-browser .card-tile {
+    border-color: var(--home-card-border);
+}
+
+.collection-theme .collection-browser .set-row {
+    background-color: var(--home-aura-inner);
+}
+
+.collection-theme .collection-browser .card-tile.is-unowned {
+    background-color: var(--home-canvas);
+}
+
+.collection-theme .collection-browser .card-tile.is-new {
+    border-color: var(--home-accent);
+    background-color: var(--home-aura-inner);
+}
+
+.collection-theme .collection-browser .card-tile__new,
+.collection-theme .collection-browser .collection-detail__new {
+    color: var(--home-accent-ink);
+    background-color: var(--home-selected);
+}
+
+.collection-theme .collection-browser .collection-action--quiet,
+.collection-theme .collection-browser .collection-action.is-selected {
+    border-color: var(--home-card-border);
+    background-color: var(--home-selected);
+}
+
+.collection-theme .collection-browser .collection-action.is-selected {
+    border-color: var(--home-accent);
+}
+
+.collection-theme .collection-browser .collection-action.is-selected .collection-action__label {
+    color: var(--home-accent-ink);
+}
+
+.collection-theme .collection-browser .collection-action--primary,
+.collection-theme .collection-filter-sheet .mobile-action--primary {
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.collection-theme .collection-browser .collection-action--primary .collection-action__label {
+    color: var(--ui-on-primary);
+}
+
+.collection-theme .collection-browser .collection-filter .unity-base-text-field__input,
+.collection-theme .collection-browser .collection-filter .unity-base-popup-field__input {
+    border-color: var(--home-card-border);
+}
+
+.collection-theme .collection-detail-sheet .mobile-sheet__panel {
+    background-color: var(--home-canvas);
+}

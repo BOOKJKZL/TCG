@@ -512,6 +512,10 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
 
                 Rect safe = InsetRect(page.Shell.SafeArea.worldBound, page.Shell.SafeArea.resolvedStyle);
+                Assert.That((Color32)page.Shell.Root.resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(242, 247, 248, 255)));
+                Assert.That((Color32)page.UiLanguageAction.Root.resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(242, 247, 248, 255)));
                 AssertContained(safe, page.TopBar.Root.worldBound, "top bar");
                 AssertContained(safe, page.PrimaryNavigation.BottomNavigation.Root.worldBound, "bottom navigation");
                 foreach (MobileDestination destination in new[] { MobileDestination.Home, MobileDestination.Gacha,

@@ -738,6 +738,7 @@ namespace Gacha.Presentation
             clearLaunchAction = new MobileActionControl(clearLaunchRoot, ClearRecommendedLaunch);
             mobilePageShell = new MobilePageShell("content-management");
             mobilePageShell.Root.AddToClassList("content-management");
+            mobilePageShell.Root.AddToClassList("collection-theme");
             mobileTopBar = new MobileTopBar(string.Empty, string.Empty);
             mobilePageShell.HeaderSlot.Add(mobileTopBar.Root);
             legacyHeader.RemoveFromHierarchy();

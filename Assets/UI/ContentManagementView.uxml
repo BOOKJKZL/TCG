@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Styles.uss" />
+    <Style src="ContentShowcase.uss" />
     <ui:VisualElement name="content-management" class="content-management-host">
         <ui:ScrollView name="content-shell" class="content-management__shell" mode="Vertical">
             <ui:VisualElement name="trainer-device-rail" class="trainer-device-rail">

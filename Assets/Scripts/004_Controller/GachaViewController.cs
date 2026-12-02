@@ -1157,15 +1157,16 @@ public sealed class GachaViewController : MonoBehaviour
             root.RemoveFromClassList(appliedThemeClass);
         appliedThemeClass = selectedTheme.StyleClass;
         root.AddToClassList(appliedThemeClass);
-        selectedThemeArtwork = string.IsNullOrWhiteSpace(selectedTheme.PackArtworkResourcePath)
-            ? null
-            : Resources.Load<Texture2D>(selectedTheme.PackArtworkResourcePath);
+        string frontPath = selectedTheme.PackArtworkResourcePath;
+        selectedThemeArtwork = string.IsNullOrWhiteSpace(frontPath) ? null : Resources.Load<Texture2D>(frontPath);
+        if (selectedThemeArtwork == null)
+            selectedThemeArtwork = Resources.Load<Texture2D>("Gacha/Themes/gallery-pack");
         string backPath = selectedTheme.PackPresentation.BackArtworkResourcePath;
-        selectedThemeBackArtwork = string.IsNullOrWhiteSpace(backPath)
+        selectedThemeBackArtwork = string.IsNullOrWhiteSpace(backPath) || string.Equals(backPath, frontPath, StringComparison.Ordinal)
             ? selectedThemeArtwork
-            : string.Equals(backPath, selectedTheme.PackArtworkResourcePath, StringComparison.Ordinal)
-                ? selectedThemeArtwork
-                : Resources.Load<Texture2D>(backPath);
+            : Resources.Load<Texture2D>(backPath);
+        if (selectedThemeBackArtwork == null)
+            selectedThemeBackArtwork = selectedThemeArtwork;
         packCarousel?.SetPresentation(selectedTheme.PackPresentation);
         packCarousel?.SetTextures(selectedThemeArtwork, selectedThemeBackArtwork);
     }

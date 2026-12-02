@@ -243,6 +243,7 @@ namespace Gacha.Presentation
             Document.rootVisualElement.name = "mobile-settings-document";
 
             Shell = new MobilePageShell("mobile-settings-page");
+            Shell.Root.AddToClassList("collection-theme");
             Document.rootVisualElement.Add(Shell.Root);
             TopBar = new MobileTopBar(string.Empty);
             backAction = new MobileActionControl("settings-back-action", string.Empty, requestBack, MobileActionTone.Quiet);
@@ -254,6 +255,8 @@ namespace Gacha.Presentation
             Scroll = MobileGameDesignSystem.CloneTemplateRoot("UI/SettingsView", "settings-scroll") as ScrollView;
             if (Scroll == null)
                 throw new InvalidOperationException("The mobile settings view root must be a ScrollView.");
+            for (int index = 0; index < Scroll.styleSheets.count; index++)
+                Shell.Root.styleSheets.Add(Scroll.styleSheets[index]);
             Shell.ContentSlot.Add(Scroll);
             typography = MobileTypography.Bind(Scroll, MobileTypographyProfiles.Settings);
 

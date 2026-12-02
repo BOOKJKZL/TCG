@@ -12,6 +12,7 @@ using Gacha.Presentation;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -114,6 +115,69 @@ namespace Gacha.Tests.PlayMode
         {
             public LanguagePreferences Load() => new LanguagePreferences("en", "en");
             public void Save(LanguagePreferences preferences) { }
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenu_NoInstalledContentMountsReachableSetupAboveHome()
+        {
+            var catalog = new RecoverableRemoteCatalogProvider();
+            ApplicationServices.Configure(
+                new CatalogSession(new EmptyCatalogProvider()),
+                new LanguageSelectionService(new MemoryLanguageStore(), new[] { "en", "zh", "ja" }),
+                contentPackageCatalogs: catalog);
+            Type controllerType = FindFirstRunControllerType();
+            FieldInfo dismissed = controllerType.GetField("dismissedForSession",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            object originalDismissed = dismissed.GetValue(null);
+            dismissed.SetValue(null, false);
+            Scene scene = default;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("002_MainMenuScene", LoadSceneMode.Single);
+                scene = SceneManager.GetActiveScene();
+                VisualElement overlay = null;
+                Component controller = null;
+                float deadline = Time.realtimeSinceStartup + 5f;
+                while ((overlay == null || overlay.panel == null) && Time.realtimeSinceStartup < deadline)
+                {
+                    controller = UnityEngine.Object.FindFirstObjectByType(controllerType) as Component;
+                    overlay = controller?.GetComponent<UIDocument>()?.rootVisualElement
+                        ?.Q<VisualElement>("first-run-content");
+                    yield return null;
+                }
+
+                Assert.That(overlay, Is.Not.Null);
+                Assert.That(overlay.panel, Is.Not.Null);
+                for (int frame = 0; frame < 4; frame++)
+                    yield return null;
+
+                UIDocument home = controller.transform.parent.GetComponent<UIDocument>();
+                Assert.That(home.rootVisualElement.name, Is.EqualTo("mobile-home-document"));
+                Rect homeBounds = home.rootVisualElement.worldBound;
+                Rect setupBounds = overlay.worldBound;
+                Assert.That(homeBounds.height, Is.GreaterThan(48f));
+                Assert.That(setupBounds.height, Is.EqualTo(homeBounds.height).Within(1f),
+                    $"First-run overlay {setupBounds} should cover the actual home document {homeBounds}.");
+                Assert.That(setupBounds.width, Is.EqualTo(homeBounds.width).Within(1f));
+                VisualElement browse = overlay.Q<VisualElement>("setup-later");
+                yield return ScrollToPickableAction(overlay.Q<ScrollView>("setup-scroll"), browse, "main menu");
+                SendTap(browse);
+                yield return null;
+                Assert.That(home.rootVisualElement.Q<VisualElement>("first-run-content"), Is.Null);
+                Assert.That(home.rootVisualElement.Q<VisualElement>("mobile-home-page"), Is.Not.Null);
+                Assert.That(catalog.LoadCalls, Is.EqualTo(1));
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    Scene cleanup = SceneManager.CreateScene("First Run Home Cleanup");
+                    SceneManager.SetActiveScene(cleanup);
+                    SceneManager.UnloadSceneAsync(scene);
+                }
+                dismissed.SetValue(null, originalDismissed);
+                ApplicationServices.Reset();
+            }
         }
 
         [UnityTest]

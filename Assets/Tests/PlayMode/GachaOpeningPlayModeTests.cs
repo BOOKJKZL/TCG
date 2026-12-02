@@ -406,6 +406,8 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
                 AssertContained(safeContent, packStageScroll.worldBound, "pack stage scroll");
                 Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(document.rootVisualElement.Q<VisualElement>("pack-shell").resolvedStyle.alignSelf,
+                    Is.EqualTo(Align.Center));
                 AssertContained(
                     document.rootVisualElement.Q<VisualElement>("pack-shell").worldBound,
                     interactivePack.worldBound,
@@ -533,6 +535,8 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
                 Assert.That((int)GetProperty(controller, "RevealedCount"), Is.EqualTo(openedCardCount));
                 Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(document.rootVisualElement.Q<VisualElement>("reveal-card").resolvedStyle.alignSelf,
+                    Is.EqualTo(Align.Center));
                 Assert.That((int)GetProperty(controller, "CachedTextureCount"), Is.GreaterThan(0));
                 long cachedBytes = (long)GetProperty(controller, "CachedTextureBytes");
                 long budgetBytes = (long)GetProperty(controller, "CachedTextureBudgetBytes");
@@ -807,6 +811,9 @@ namespace Gacha.Tests.PlayMode
                     var controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
                     yield return WaitForLocalizedUi(() => (bool)GetProperty(controller, "IsReady"),
                         "Opening fixture failed to initialize.");
+                    var artwork = GetPrivateField(controller, "selectedThemeArtwork") as Texture2D;
+                    Assert.That(artwork, Is.Not.Null, "A product without bespoke artwork must still show a pack.");
+                    Assert.That(artwork.name, Is.EqualTo("gallery-pack"));
                     int openedEvents = 0;
                     controllerType.GetEvent("PackOpened").AddEventHandler(controller,
                         (Action<ProductDrawResult>)(_ => openedEvents++));

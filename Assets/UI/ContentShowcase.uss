@@ -1,0 +1,69 @@
+@import url("../Resources/UI/HomeShowcaseTokens.uss");
+
+.content-management.collection-theme {
+    background-color: var(--home-canvas);
+}
+
+.content-management.collection-theme .mobile-top-bar__title,
+.content-management.collection-theme .content-package-row__name,
+.content-management.collection-theme .content-management__launch-title {
+    color: var(--home-text);
+}
+
+.content-management.collection-theme .mobile-top-bar__subtitle,
+.content-management.collection-theme .content-package-row__metadata,
+.content-management.collection-theme .content-package-row__progress-value,
+.content-management.collection-theme .content-management__launch-body {
+    color: var(--home-secondary);
+}
+
+.content-management.collection-theme .content-management__shell,
+.content-management.collection-theme .content-management__filters,
+.content-management.collection-theme .content-management__selection,
+.content-management.collection-theme .content-management__launch,
+.content-management.collection-theme .content-package-row {
+    border-color: var(--home-card-border);
+}
+
+.content-management.collection-theme .content-management__launch {
+    background-color: var(--home-aura-inner);
+}
+
+.content-management.collection-theme .content-management__catalog-status {
+    color: var(--home-accent-ink);
+    background-color: var(--home-selected);
+}
+
+.content-management.collection-theme .content-management__catalog-status.is-warning {
+    color: var(--ui-warning);
+    background-color: var(--ui-warning-surface);
+}
+
+.content-management.collection-theme .content-management__catalog-status.is-error {
+    color: var(--ui-error);
+    background-color: var(--ui-error-surface);
+}
+
+.content-management.collection-theme .content-button--primary,
+.content-management.collection-theme .mobile-sheet .mobile-action--primary {
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.content-management.collection-theme .content-button--primary .content-button__label {
+    color: var(--ui-on-primary);
+}
+
+.content-management.collection-theme .content-button--quiet {
+    border-color: var(--home-card-border);
+    background-color: var(--home-selected);
+}
+
+.content-management.collection-theme .content-package-row__progress .unity-progress-bar__background {
+    border-color: var(--home-card-border);
+    background-color: var(--home-aura-inner);
+}
+
+.content-management.collection-theme .content-package-row__progress .unity-progress-bar__progress {
+    background-color: var(--home-accent);
+}

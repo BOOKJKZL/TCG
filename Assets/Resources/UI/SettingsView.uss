@@ -1,4 +1,13 @@
 @import url("CoreNeutralTokens.uss");
+@import url("HomeShowcaseTokens.uss");
+
+.mobile-page.collection-theme {
+    background-color: var(--home-canvas);
+}
+
+.collection-theme .mobile-top-bar__title {
+    color: var(--home-text);
+}
 
 .settings-scroll {
     flex-grow: 1;
@@ -14,8 +23,13 @@
     padding: 20px;
 }
 
+.collection-theme .settings-card {
+    border-color: var(--home-card-border);
+    border-radius: 18px;
+}
+
 .settings-card__title {
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 23px;
     -unity-font-style: bold;
     white-space: normal;
@@ -25,7 +39,7 @@
 .settings-card__summary,
 .settings-card__status {
     margin-top: 8px;
-    color: var(--ui-text-secondary);
+    color: var(--home-secondary);
     font-size: 16px;
     white-space: normal;
 }
@@ -34,8 +48,33 @@
     padding: 12px;
     border-width: 1px;
     border-radius: 12px;
-    border-color: var(--ui-outline);
-    background-color: var(--ui-raised);
+    border-color: var(--home-card-border);
+    background-color: var(--home-canvas);
+}
+
+.settings-card .mobile-action--standard {
+    border-color: var(--home-card-border);
+    background-color: var(--home-canvas);
+}
+
+.settings-card .mobile-action--standard .mobile-action__label {
+    color: var(--home-text);
+}
+
+.settings-card .mobile-action--standard .mobile-action__label.is-pressed {
+    color: var(--home-accent-ink);
+}
+
+.settings-card .mobile-action--standard .mobile-action__label.is-disabled {
+    color: var(--home-secondary);
+}
+
+.settings-card .mobile-action--standard .mobile-action__focus-ring {
+    border-color: var(--home-accent);
+}
+
+.settings-card .mobile-action--standard .mobile-action__selection-indicator {
+    background-color: var(--home-accent);
 }
 
 .settings-card__status {
@@ -63,7 +102,7 @@
     flex-grow: 1;
     min-width: 180px;
     margin-right: 12px;
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 17px;
     white-space: normal;
 }
@@ -111,7 +150,7 @@
 }
 
 .settings-cloud-summary__title {
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 17px;
     -unity-font-style: bold;
     white-space: normal;

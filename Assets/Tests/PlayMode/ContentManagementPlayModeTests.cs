@@ -327,6 +327,8 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 yield return null;
                 Rect safeContent = InsetRect(safeAreaRoot.worldBound, safeAreaRoot.resolvedStyle);
+                Assert.That((Color32)pageRoot.resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(242, 247, 248, 255)));
                 AssertContained(safeContent,
                     document.rootVisualElement.Q<VisualElement>("mobile-top-bar").worldBound,
                     "content top bar");
