@@ -42,6 +42,15 @@ public sealed class GachaViewController : MonoBehaviour
         public int ProductIndex;
     }
 
+    private sealed class SummaryRow
+    {
+        public VisualElement Root;
+        public VisualElement Thumbnail;
+        public PrintingDefinition Printing;
+        public AsyncCardImageView Preview;
+        public IDisposable Accessibility;
+    }
+
     [SerializeField] private UIDocument uiDocument;
     [SerializeField] private VisualTreeAsset viewAsset;
     [SerializeField] private string productId;
@@ -136,13 +145,14 @@ public sealed class GachaViewController : MonoBehaviour
     private MobileActionControl revealAllAction;
     private MobileActionControl backToProductsAction;
     private MobileActionControl openAgainAction;
-    private MobileActionControl summaryProductsAction;
+    private MobileActionControl summaryCollectionAction;
     private MobileActionControl errorRetryAction;
     private MobileActionControl errorManageAction;
     private MobileActionControl errorHomeAction;
     private readonly List<MobileActionControl> ruleSourceActions = new List<MobileActionControl>();
-    private readonly List<IDisposable> summaryRowAccessibility = new List<IDisposable>();
+    private readonly List<SummaryRow> summaryRows = new List<SummaryRow>();
     private readonly List<AsyncCardImageView> summaryPreviews = new List<AsyncCardImageView>();
+    private IVisualElementScheduledItem summaryThumbnailRefresh;
 
     private AsyncCardImageView selectedImage;
     private AsyncCardImageView revealImage;
@@ -235,9 +245,14 @@ public sealed class GachaViewController : MonoBehaviour
     {
         systemBack?.DisposeBinding();
         destroyed = true;
+        if (summaryList != null)
+        {
+            summaryList.verticalScroller.valueChanged -= OnSummaryScrollChanged;
+            summaryList.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
+        }
+        ClearSummaryRows();
         accessibility?.Dispose();
         accessibility = null;
-        summaryRowAccessibility.Clear();
         ClearSummaryArtwork();
         if (productList != null)
             productList.selectionChanged -= OnProductSelectionChanged;
@@ -261,7 +276,7 @@ public sealed class GachaViewController : MonoBehaviour
         DisposeAction(ref revealAllAction);
         DisposeAction(ref backToProductsAction);
         DisposeAction(ref openAgainAction);
-        DisposeAction(ref summaryProductsAction);
+        DisposeAction(ref summaryCollectionAction);
         DisposeAction(ref errorRetryAction);
         DisposeAction(ref errorManageAction);
         DisposeAction(ref errorHomeAction);
@@ -556,6 +571,7 @@ public sealed class GachaViewController : MonoBehaviour
         packStage.style.display = DisplayStyle.Flex;
         revealStage.style.display = DisplayStyle.None;
         summaryStage.style.display = DisplayStyle.None;
+        ClearSummaryRows();
         ClearSummaryArtwork();
         packShell.style.opacity = 1f;
         packShell.style.scale = new Scale(Vector3.one);
@@ -844,6 +860,8 @@ public sealed class GachaViewController : MonoBehaviour
         summaryStage = Required<VisualElement>("summary-stage");
         productList = Required<ListView>("product-list");
         summaryList = Required<ScrollView>("summary-list");
+        summaryList.verticalScroller.valueChanged += OnSummaryScrollChanged;
+        summaryList.contentViewport.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         summaryArtwork = Required<VisualElement>("summary-artwork");
         openingHistory = Required<VisualElement>("opening-history");
         title = mobileTopBar.Title;
@@ -924,8 +942,8 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility.Text("summary-title", summaryTitle, true);
         accessibility.Text("summary-metadata", summaryMetadata);
         accessibility.ScrollPosition("summary-position", summaryList, () => summaryTitle.text);
+        accessibility.Action("summary-collection", summaryCollectionAction);
         accessibility.Action("open-again", openAgainAction);
-        accessibility.Action("summary-products", summaryProductsAction);
         accessibility.Navigation(primaryNavigation);
         accessibility.Confirmation("confirmation", confirmationPresenter);
     }
@@ -969,13 +987,9 @@ public sealed class GachaViewController : MonoBehaviour
         openAgainAction = new MobileActionControl(
             Required<VisualElement>("open-again-button"),
             RequestRepeatOpening);
-        summaryProductsAction = new MobileActionControl(
-            Required<VisualElement>("summary-products-button"),
-            () =>
-        {
-            UIFeedbackService.Play(FeedbackCue.Back);
-            ShowSelectionPage();
-        });
+        summaryCollectionAction = new MobileActionControl(
+            Required<VisualElement>("summary-collection-button"),
+            () => NavigatePrimary(MobileDestination.Collection));
     }
 
     private void TearFromAccessibleAction()
@@ -1338,6 +1352,7 @@ public sealed class GachaViewController : MonoBehaviour
         BuildSummaryList();
         BuildSummaryArtwork();
         summaryStage.style.display = DisplayStyle.Flex;
+        ScheduleSummaryThumbnails();
         ApplyActionAvailability();
         if (currentBatchOutcome.Inventory.NewPrintingCount > 0)
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
@@ -1353,6 +1368,8 @@ public sealed class GachaViewController : MonoBehaviour
             RevealEntry entry = revealEntries[index];
             var row = new VisualElement();
             row.AddToClassList("gacha-summary-row");
+            var thumbnail = new VisualElement { pickingMode = PickingMode.Ignore };
+            thumbnail.AddToClassList("gacha-summary-row__thumbnail");
             var copy = new VisualElement();
             copy.AddToClassList("gacha-summary-row__copy");
             var name = new Label(DisplayName(entry.Printing, entry.Printing.Identity.LanguageId));
@@ -1366,12 +1383,20 @@ public sealed class GachaViewController : MonoBehaviour
                 : $"×{entry.Award.CurrentCount}");
             badge.AddToClassList("gacha-summary-row__badge");
             badge.EnableInClassList("is-new", entry.Award.IsNew);
+            row.Add(thumbnail);
             row.Add(copy);
             row.Add(badge);
             string rowId = "summary-card/" + index.ToString(CultureInfo.InvariantCulture);
-            summaryRowAccessibility.Add(MobileAccessibility.RegisterText(row, rowId,
+            IDisposable registration = MobileAccessibility.RegisterText(row, rowId,
                 () => entry.Award.IsNew ? $"{name.text}. {metadata.text}. {badge.text}" : $"{name.text}. {metadata.text}",
-                before: openAgainAction.Root));
+                before: summaryCollectionAction.Root);
+            summaryRows.Add(new SummaryRow
+            {
+                Root = row,
+                Thumbnail = thumbnail,
+                Printing = entry.Printing,
+                Accessibility = registration
+            });
             summaryList.Add(row);
             MobileTypography.Bind(row, MobileTypographyProfiles.Gacha);
         }
@@ -1379,10 +1404,53 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void ClearSummaryRows()
     {
-        foreach (IDisposable registration in summaryRowAccessibility)
-            registration.Dispose();
-        summaryRowAccessibility.Clear();
-        summaryList.Clear();
+        summaryThumbnailRefresh?.Pause();
+        summaryThumbnailRefresh = null;
+        foreach (SummaryRow row in summaryRows)
+        {
+            row.Accessibility.Dispose();
+            row.Preview?.Dispose();
+        }
+        summaryRows.Clear();
+        summaryList?.Clear();
+    }
+
+    private void OnSummaryScrollChanged(float _) => ScheduleSummaryThumbnails();
+
+    private void OnSummaryViewportChanged(GeometryChangedEvent _) => ScheduleSummaryThumbnails();
+
+    private void ScheduleSummaryThumbnails()
+    {
+        if (destroyed || pageState != GachaPageState.Summary || summaryThumbnailRefresh != null)
+            return;
+        summaryThumbnailRefresh = summaryList.schedule.Execute(() =>
+        {
+            summaryThumbnailRefresh = null;
+            UpdateSummaryThumbnails();
+        });
+    }
+
+    private void UpdateSummaryThumbnails()
+    {
+        Rect viewport = summaryList.contentViewport.worldBound;
+        if (viewport.width <= 0f || viewport.height <= 0f)
+            return;
+        foreach (SummaryRow row in summaryRows)
+        {
+            bool visible = row.Root.worldBound.Overlaps(viewport);
+            if (visible && row.Preview == null && !string.IsNullOrWhiteSpace(row.Printing.ImageRelativePath))
+            {
+                row.Preview = new AsyncCardImageView(textureCache, decorative: true);
+                row.Thumbnail.Add(row.Preview.Element);
+                row.Preview.Bind(row.Printing);
+            }
+            else if (!visible && row.Preview != null)
+            {
+                row.Preview.Dispose();
+                row.Preview.Element.RemoveFromHierarchy();
+                row.Preview = null;
+            }
+        }
     }
 
     private void BuildSummaryArtwork()
@@ -1595,7 +1663,7 @@ public sealed class GachaViewController : MonoBehaviour
         openAgainAction?.SetLabel(preparedProductCount == 1
             ? CardUiText.Get("gacha.action.open_another")
             : CardUiText.Get("gacha.action.open_ten_again"));
-        summaryProductsAction?.SetLabel(CardUiText.Get("gacha.action.choose_another"));
+        summaryCollectionAction?.SetLabel(CardUiText.Get("home.collection.title"));
         primaryNavigation?.RefreshText();
         RefreshOddsHeading();
         if (selectedProduct != null)
@@ -1876,9 +1944,10 @@ public sealed class GachaViewController : MonoBehaviour
         backToProductsAction?.SetEnabled(
             available && (pageState == GachaPageState.Prepared ||
                           pageState == GachaPageState.CommittedFailure ||
-                          pageState == GachaPageState.Revealing));
+                          pageState == GachaPageState.Revealing ||
+                          pageState == GachaPageState.Summary));
         openAgainAction?.SetEnabled(available && pageState == GachaPageState.Summary);
-        summaryProductsAction?.SetEnabled(available && pageState == GachaPageState.Summary);
+        summaryCollectionAction?.SetEnabled(available && pageState == GachaPageState.Summary);
     }
 
     private void CompleteActiveAnimationsForPause()

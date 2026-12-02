@@ -136,7 +136,6 @@ namespace Gacha.Pokemon.Presentation
         private Label cardsCount;
         private Label cardEmpty;
         private MobileActionControl closeAction;
-        private MobileActionControl detailBackAction;
         private MobileActionControl formCardsAction;
         private MobileActionControl speciesCardsAction;
         private MobileActionControl manageDownloadsAction;
@@ -151,6 +150,7 @@ namespace Gacha.Pokemon.Presentation
         private IVisualElementScheduledItem cardListAnimation;
         private IVisualElementScheduledItem detailAnimation;
         private IVisualElementScheduledItem speciesLayoutRefresh;
+        private IVisualElementScheduledItem speciesFocusRestore;
         private IVisualElementScheduledItem cardLayoutRefresh;
         private CardTextureCache artworkCache;
         private AsyncCardImageView artworkView;
@@ -169,6 +169,7 @@ namespace Gacha.Pokemon.Presentation
         private bool uiLanguageSubscribed;
         private bool contentLanguageSubscribed;
         private bool navigationRequested;
+        private bool showingDetails;
 
         public static PokemonPokedexSnapshotBundle SnapshotOverride { private get; set; }
         public bool IsReady { get; private set; }
@@ -246,7 +247,7 @@ namespace Gacha.Pokemon.Presentation
             closeAction = new MobileActionControl(
                 "pokedex-close-button",
                 string.Empty,
-                Close,
+                () => TryHandleBack(),
                 MobileActionTone.Quiet);
             mobileTopBar.AddAction(closeAction);
             primaryNavigation = MobilePrimaryNavigation.CreateCollectionBar(MobileDestination.Pokedex, NavigatePrimary);
@@ -316,6 +317,7 @@ namespace Gacha.Pokemon.Presentation
             CancelLayoutRefreshes();
             errorPresenter?.HideImmediately();
             root.style.display = DisplayStyle.None;
+            showingDetails = false;
             ReleaseSpeciesArtwork();
             UIFeedbackService.Play(FeedbackCue.Back);
         }
@@ -326,7 +328,7 @@ namespace Gacha.Pokemon.Presentation
                 return false;
             if (navigationRequested)
                 return true;
-            if (browser != null && detailPage.resolvedStyle.display != DisplayStyle.None)
+            if (browser != null && showingDetails)
                 NavigateBack();
             else
                 Close();
@@ -558,7 +560,6 @@ namespace Gacha.Pokemon.Presentation
             cardTextureCache?.Dispose();
             cardTextureCache = null;
             DisposeFormActions();
-            DisposeAction(ref detailBackAction);
             DisposeAction(ref formCardsAction);
             DisposeAction(ref speciesCardsAction);
             DisposeAction(ref manageDownloadsAction);
@@ -677,7 +678,6 @@ namespace Gacha.Pokemon.Presentation
 
         private void ConfigureActions()
         {
-            detailBackAction = BindAction("pokedex-detail-back", () => NavigateBack());
             formCardsAction = BindAction("pokedex-form-cards-button", () => ShowAllSpeciesCards(false));
             speciesCardsAction = BindAction("pokedex-species-cards-button", () => ShowAllSpeciesCards(true));
             manageDownloadsAction = BindAction("pokedex-manage-downloads-button", OpenContentManagement);
@@ -716,7 +716,6 @@ namespace Gacha.Pokemon.Presentation
             accessibility.ListPosition("species-position", speciesList, () => title.text);
             accessibility.Text("introduced-forms", introducedFormsHeading, true);
             accessibility.ListPosition("introduced-forms-position", introducedFormsList, () => introducedFormsHeading.text);
-            accessibility.Action("detail-back", detailBackAction);
             accessibility.Text("detail-name", detailName, true);
             accessibility.Text("detail-artwork-unavailable", detailArtStatus);
             accessibility.Text("detail-number", detailNumber);
@@ -766,7 +765,6 @@ namespace Gacha.Pokemon.Presentation
                 body.pickingMode = available ? PickingMode.Position : PickingMode.Ignore;
             closeAction?.SetEnabled(available);
             primaryNavigation?.GetAction(MobileDestination.Content).SetEnabled(available && manageDownloads != null);
-            detailBackAction?.SetEnabled(available && IsReady);
             formCardsAction?.SetEnabled(available && IsReady);
             speciesCardsAction?.SetEnabled(available && IsReady);
             manageDownloadsAction?.SetEnabled(available && manageDownloads != null);
@@ -1208,7 +1206,6 @@ namespace Gacha.Pokemon.Presentation
                 "card_count", language,
                 browser.GetSpeciesCards(species.Id).Count,
                 browser.GetFormCards(form.Id).Count);
-            detailBackAction.SetLabel(PokemonPokedexText.Get("back", language));
             RebuildFormButtons();
             RefreshCardGallery(false);
         }
@@ -1493,25 +1490,54 @@ namespace Gacha.Pokemon.Presentation
             }
             ShowList();
             if (returnListIndex >= 0 && returnListIndex < visibleSpecies.Count)
+            {
                 speciesList.ScrollToItem(returnListIndex / 2);
+                RestoreSpeciesFocus(visibleSpecies[returnListIndex].Id);
+            }
             UIFeedbackService.Play(FeedbackCue.Back);
             return false;
         }
 
         private void ShowList()
         {
-            bool returningFromDetails = listPage.style.display.value == DisplayStyle.None;
+            bool returningFromDetails = showingDetails;
+            showingDetails = false;
             listPage.style.display = DisplayStyle.Flex;
             detailPage.style.display = DisplayStyle.None;
+            RefreshBackLabel();
             if (returningFromDetails)
                 speciesList.RefreshItems();
         }
 
         private void ShowDetailPage()
         {
+            CancelSpeciesFocusRestore();
+            showingDetails = true;
             listPage.style.display = DisplayStyle.None;
             detailPage.style.display = DisplayStyle.Flex;
+            RefreshBackLabel();
             ReleaseSpeciesArtwork();
+        }
+
+        private void RefreshBackLabel() =>
+            closeAction?.SetLabel(PokemonPokedexText.Get(showingDetails ? "back" : "close", UiLanguage));
+
+        private void RestoreSpeciesFocus(string speciesId)
+        {
+            CancelSpeciesFocusRestore();
+            string target = "pokedex/species/" + speciesId;
+            int remainingAttempts = 12;
+            speciesFocusRestore = speciesList.schedule.Execute(() =>
+            {
+                if (!IsOpen || showingDetails || MobileAccessibility.RequestFocus(target) || --remainingAttempts == 0)
+                    CancelSpeciesFocusRestore();
+            }).Every(24);
+        }
+
+        private void CancelSpeciesFocusRestore()
+        {
+            speciesFocusRestore?.Pause();
+            speciesFocusRestore = null;
         }
 
         private void BuildGenerationChoices()
@@ -1540,9 +1566,8 @@ namespace Gacha.Pokemon.Presentation
             mobileTopBar.SetText(
                 PokemonPokedexText.Get("title", UiLanguage),
                 PokemonPokedexText.Get("subtitle", UiLanguage));
-            closeAction?.SetLabel(PokemonPokedexText.Get("close", UiLanguage));
+            RefreshBackLabel();
             searchField.label = PokemonPokedexText.Get("search", UiLanguage);
-            detailBackAction?.SetLabel(PokemonPokedexText.Get("back", UiLanguage));
             formCardsAction?.SetLabel(PokemonPokedexText.Get("card_scope_form", UiLanguage));
             speciesCardsAction?.SetLabel(PokemonPokedexText.Get("card_scope_species", UiLanguage));
             manageDownloadsAction?.SetLabel(PokemonPokedexText.Get("manage_downloads", UiLanguage));
@@ -1706,6 +1731,7 @@ namespace Gacha.Pokemon.Presentation
 
         private void CancelLayoutRefreshes()
         {
+            CancelSpeciesFocusRestore();
             speciesLayoutRefresh?.Pause();
             speciesLayoutRefresh = null;
             cardLayoutRefresh?.Pause();

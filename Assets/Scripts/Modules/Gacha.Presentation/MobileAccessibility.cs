@@ -41,6 +41,7 @@ namespace Gacha.Presentation
             Func<string> label, Func<string> value, Func<bool> enabled, Func<bool> selected, Func<bool> activate) =>
             Session.RegisterItem(root, semanticId, itemId, label, value, enabled, selected, activate);
         public static void Refresh() => session?.Refresh();
+        public static bool RequestFocus(string semanticId) => session?.RequestFocus(semanticId) == true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRuntimeState()
@@ -347,6 +348,15 @@ namespace Gacha.Presentation
             MobileAccessibilityGeometry.RevealInScrollViews(entry.Root);
             entry.FocusRefresh?.Pause();
             entry.FocusRefresh = entry.Root.schedule.Execute(Refresh);
+        }
+
+        public bool RequestFocus(string semanticId)
+        {
+            Refresh();
+            if (disposed || !Model.RequestFocus(semanticId))
+                return false;
+            Native.Update(Model, false);
+            return true;
         }
 
         public bool DismissModal()

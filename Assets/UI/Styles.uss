@@ -1176,6 +1176,25 @@
     background-color: var(--ui-surface);
 }
 
+.gacha-summary-row__thumbnail {
+    width: 56px;
+    height: 78px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    border-radius: 8px;
+    background-color: var(--home-aura-inner);
+}
+
+.gacha-summary-row__thumbnail .async-card-image {
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.gacha-summary-row__thumbnail .async-card-image.is-failed {
+    display: none;
+}
+
 .gacha-summary-row__badge {
     align-self: center;
     margin-top: 0;
@@ -1183,7 +1202,9 @@
 }
 
 .gacha-summary__actions {
+    flex-direction: column;
     justify-content: center;
+    align-items: stretch;
 }
 
 .gacha-theme--vintage .gacha-pack-shell {

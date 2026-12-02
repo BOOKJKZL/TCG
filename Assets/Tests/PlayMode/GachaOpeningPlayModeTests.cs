@@ -580,6 +580,11 @@ namespace Gacha.Tests.PlayMode
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That(resultPreviews.Any(preview => preview.State == AsyncCardImageState.Ready), Is.True);
+                ScrollView resultsList = document.rootVisualElement.Q<ScrollView>("summary-list");
+                VisualElement firstResult = resultsList[0];
+                yield return WaitForResultThumbnail(firstResult);
+                Assert.That(ActionText(document.rootVisualElement, "summary-collection-button"),
+                    Is.EqualTo(CardUiText.Get("home.collection.title")));
                 if (visualCapture != null)
                     yield return visualCapture.Capture("gacha-printing-summary", "One saved pack; visible printing previews; full ordered result rows", summaryArtwork);
                 AssertSummaryReadingOrder(document.rootVisualElement, accessibility, openedCardCount);
@@ -687,7 +692,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(InvokeBool(controller, "RevealAllCards"), Is.False);
 
                 VisualElement summaryProducts =
-                    document.rootVisualElement.Q<VisualElement>("summary-products-button");
+                    document.rootVisualElement.Q<VisualElement>("back-to-products-button");
                 deadline = Time.realtimeSinceStartup + 1f;
                 while (summaryProducts.worldBound.height < 48f && Time.realtimeSinceStartup < deadline)
                     yield return null;
@@ -731,6 +736,15 @@ namespace Gacha.Tests.PlayMode
                     Does.Contain("10 packs").And.Contain("110 cards"));
                 Assert.That(resultPreviews.Count, Is.EqualTo(3));
                 AssertSummaryReadingOrder(document.rootVisualElement, accessibility, 110);
+                yield return WaitForResultThumbnail(resultsList[0]);
+                Assert.That(resultsList.Query<VisualElement>(className: "async-card-image").ToList().Count,
+                    Is.LessThan(resultsList.childCount));
+                VisualElement laterResult = resultsList[90];
+                resultsList.ScrollTo(laterResult);
+                yield return WaitForResultThumbnail(laterResult);
+                Assert.That(resultsList[0].Q<VisualElement>("async-card-image"), Is.Null);
+                resultsList.scrollOffset = Vector2.zero;
+                yield return WaitForResultThumbnail(resultsList[0]);
                 Assert.That((int)GetProperty(controller, "RecentHistoryCount"), Is.EqualTo(4));
                 Assert.That(document.rootVisualElement.Q<Label>("opening-statistics").text,
                     Does.Contain("13 packs").And.Contain("137 cards"));
@@ -995,6 +1009,17 @@ namespace Gacha.Tests.PlayMode
             }
         }
 
+        private static IEnumerator WaitForResultThumbnail(VisualElement row)
+        {
+            VisualElement thumbnail = row.Q<VisualElement>(className: "gacha-summary-row__thumbnail");
+            Assert.That(thumbnail, Is.Not.Null);
+            float deadline = Time.realtimeSinceStartup + 5f;
+            while (thumbnail.Q<VisualElement>(className: "is-ready") == null && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(thumbnail.Q<VisualElement>(className: "is-ready"), Is.Not.Null,
+                "A visible row must show the printing that was actually awarded.");
+        }
+
         private static void AssertSummaryReadingOrder(VisualElement root, MobileAccessibilitySession accessibility, int expectedCount)
         {
             accessibility.Refresh();
@@ -1003,9 +1028,11 @@ namespace Gacha.Tests.PlayMode
                 node.Id.StartsWith("gacha/summary-card/", StringComparison.Ordinal)).ToArray();
             Assert.That(cards, Has.Length.EqualTo(expectedCount));
             int summary = Array.FindIndex(nodes, node => node.Id == "gacha/summary-metadata");
+            int collection = Array.FindIndex(nodes, node => node.Id == "gacha/summary-collection");
             int openAgain = Array.FindIndex(nodes, node => node.Id == "gacha/open-again");
             Assert.That(summary, Is.GreaterThanOrEqualTo(0).And.LessThan(Array.IndexOf(nodes, cards[0])));
-            Assert.That(openAgain, Is.GreaterThan(Array.IndexOf(nodes, cards[^1])));
+            Assert.That(collection, Is.GreaterThan(Array.IndexOf(nodes, cards[^1])));
+            Assert.That(openAgain, Is.GreaterThan(collection));
             VisualElement[] rows = root.Q<ScrollView>("summary-list").Children().ToArray();
             for (int index = 0; index < cards.Length; index++)
             {

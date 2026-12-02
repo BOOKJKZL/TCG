@@ -121,6 +121,15 @@ namespace Gacha.Presentation
                 focusByScope[ActiveScopeId] = focused;
         }
 
+        public bool RequestFocus(string nodeId)
+        {
+            if (!Contains(nodeId))
+                return false;
+            RememberFocus(nodeId);
+            RequestedFocusId = nodeId;
+            return true;
+        }
+
         public bool Contains(string nodeId) => Nodes.Any(node => node.Id == nodeId);
     }
 }

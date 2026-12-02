@@ -376,8 +376,22 @@ namespace Gacha.Tests.PlayMode
                 Label catalogStatus = document.rootVisualElement.Q<Label>("catalog-status");
                 Assert.That(catalogStatus.text, Does.StartWith("Offline"));
                 Assert.That(catalogStatus.ClassListContains("is-warning"), Is.True);
+                var languageFilter = document.rootVisualElement.Q<DropdownField>("content-language-filter");
+                VisualElement languageInput = languageFilter.Q<VisualElement>(className: "unity-base-popup-field__input");
+                Assert.That(languageFilter.value, Is.Not.Empty);
+                Assert.That(languageInput.worldBound.height, Is.GreaterThanOrEqualTo(48f));
                 if (visualCapture != null)
                     yield return visualCapture.Capture("content-ready", "ready-offline-cached-catalog", pageRoot);
+                viewport.style.width = 1080f;
+                safeAreaRoot.RemoveFromClassList("mobile-layout--compact");
+                yield return null;
+                yield return null;
+                Assert.That(languageInput.worldBound.width, Is.GreaterThanOrEqualTo(125f),
+                    "The caption must leave enough room in the wide dropdown to show its current language.");
+                viewport.style.width = 720f;
+                safeAreaRoot.AddToClassList("mobile-layout--compact");
+                yield return null;
+                yield return null;
                 Assert.That(document.rootVisualElement.Query<Button>().ToList(), Is.Empty,
                     "The content page must not enter UI Toolkit's unstable native Button render path on Android.");
                 AssertStableActionControl(document.rootVisualElement.Q<VisualElement>("refresh-button"));

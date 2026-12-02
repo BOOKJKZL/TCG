@@ -201,8 +201,10 @@ namespace Gacha.Tests.PlayMode
                 VisualElement detailPage = pageRoot.Q<VisualElement>("pokedex-detail-page");
                 Assert.That(detailPage.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 AssertContained(safeContent, detailPage.worldBound, "detail page");
-                Assert.That(pageRoot.Q<VisualElement>("pokedex-detail-back").worldBound.height,
-                    Is.GreaterThanOrEqualTo(48f));
+                VisualElement headerBack = pageRoot.Q<VisualElement>("pokedex-close-button");
+                Assert.That(pageRoot.Q<VisualElement>("mobile-top-bar").Contains(headerBack), Is.True);
+                Assert.That(headerBack.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                Assert.That(headerBack.Q<Label>("action-label").text, Is.EqualTo(PokemonPokedexText.Get("back", "ja")));
                 controller.ShowAllSpeciesCards(true);
                 ListView relatedList = pageRoot.Q<ListView>("pokedex-card-list");
                 Assert.That(controller.RelatedCardGridLineCount,
@@ -541,10 +543,22 @@ namespace Gacha.Tests.PlayMode
                     .resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
                     .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
-                Assert.That(session.TryActivate("pokedex/detail-back"), Is.True);
+                Assert.That(session.TryActivate("pokedex/close"), Is.True);
                 yield return null;
+                Assert.That(controller.IsOpen, Is.True, "The header action first returns to the Pokédex list.");
                 Assert.That(root.Q<VisualElement>("pokedex-list-page").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(root.Q<VisualElement>("pokedex-close-button").Q<Label>("action-label").text,
+                    Is.EqualTo(PokemonPokedexText.Get("close", "en")));
                 Assert.That(speciesSearch.value, Is.EqualTo("152"));
+                deadline = Time.realtimeSinceStartup + 3f;
+                string returnedSpecies = "pokedex/species/pokemon-species:152";
+                while (!session.Model.Contains(returnedSpecies) && Time.realtimeSinceStartup < deadline)
+                {
+                    session.Refresh();
+                    yield return null;
+                }
+                Assert.That(session.RequestFocus(returnedSpecies), Is.True,
+                    "The original species must be available to restore the screen reader's focus.");
 
                 controller.Close();
                 UIFeedbackService.Configure(true, false, 1f, true);

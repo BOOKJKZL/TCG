@@ -324,12 +324,6 @@
     min-width: 0;
 }
 
-.pokedex-detail__back {
-    align-self: flex-start;
-    flex-shrink: 0;
-    margin-bottom: 10px;
-}
-
 .pokedex-detail__hero {
     height: 310px;
     flex-shrink: 0;
@@ -502,7 +496,7 @@
 }
 
 .pokedex-card-sort {
-    width: 240px;
+    width: 326px;
 }
 
 .pokedex-card-empty-state {

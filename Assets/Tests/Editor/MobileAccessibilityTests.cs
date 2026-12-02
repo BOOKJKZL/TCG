@@ -85,6 +85,9 @@ public sealed class MobileAccessibilityTests
         Assert.That(model.Contains(previous.Id), Is.False);
         model.Update(layers, new[] { title, next });
         Assert.That(model.RequestedFocusId, Is.Null);
+        Assert.That(model.RequestFocus(previous.Id), Is.False);
+        Assert.That(model.RequestFocus(next.Id), Is.True);
+        Assert.That(model.RequestedFocusId, Is.EqualTo(next.Id));
     }
 
     [Test]

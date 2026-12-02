@@ -29,6 +29,23 @@
     background-color: var(--home-aura-inner);
 }
 
+.content-management.collection-theme .content-management__filter {
+    width: 254px;
+}
+
+.content-management.collection-theme .content-management__filter .unity-base-field__label {
+    width: 45%;
+    flex-shrink: 0;
+}
+
+.content-management.collection-theme .content-management__filter .unity-base-field__input {
+    min-height: 48px;
+}
+
+.content-management.collection-theme .mobile-layout--compact .content-management__filter {
+    width: 100%;
+}
+
 .content-management.collection-theme .content-management__catalog-status {
     color: var(--home-accent-ink);
     background-color: var(--home-selected);

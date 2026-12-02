@@ -40,9 +40,6 @@
             </ui:VisualElement>
 
             <ui:ScrollView name="pokedex-detail-page" class="pokedex-page pokedex-detail is-hidden" mode="Vertical">
-                <ui:VisualElement name="pokedex-detail-back" class="pokedex-action pokedex-action--quiet pokedex-detail__back">
-                    <ui:Label class="pokedex-action__label" />
-                </ui:VisualElement>
                 <ui:VisualElement class="pokedex-detail__hero mobile-card">
                     <ui:VisualElement class="pokedex-artwork">
                         <ui:VisualElement name="pokedex-art-slot" class="pokedex-art-slot" />

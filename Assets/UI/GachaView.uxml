@@ -97,10 +97,10 @@
                     <ui:VisualElement name="summary-artwork" class="gacha-summary-artwork" picking-mode="Ignore" />
                     <ui:ScrollView name="summary-list" class="gacha-summary-list" mode="Vertical" />
                     <ui:VisualElement class="gacha-summary__actions">
-                        <ui:VisualElement name="open-again-button" class="gacha-button gacha-button--primary">
+                        <ui:VisualElement name="summary-collection-button" class="gacha-button gacha-button--primary">
                             <ui:Label class="gacha-button__label" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="summary-products-button" class="gacha-button gacha-button--quiet">
+                        <ui:VisualElement name="open-again-button" class="gacha-button gacha-button--quiet">
                             <ui:Label class="gacha-button__label" />
                         </ui:VisualElement>
                     </ui:VisualElement>
