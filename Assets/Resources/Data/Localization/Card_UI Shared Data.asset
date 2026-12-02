@@ -1531,6 +1531,82 @@ MonoBehaviour:
     m_Key: gacha.recovery.no_duplicate
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445909
+    m_Key: settings.recovery.page.preview
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445910
+    m_Key: settings.recovery.page.preview_heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445911
+    m_Key: settings.recovery.page.preview_body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445912
+    m_Key: settings.recovery.page.exported
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445913
+    m_Key: settings.recovery.page.exported_heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445914
+    m_Key: settings.recovery.page.exported_body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445915
+    m_Key: settings.recovery.page.restored
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445916
+    m_Key: settings.recovery.page.restored_heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445917
+    m_Key: settings.recovery.page.restored_body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445918
+    m_Key: settings.recovery.page.import_failed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445919
+    m_Key: settings.recovery.page.import_failed_heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445920
+    m_Key: settings.recovery.page.import_failed_body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445921
+    m_Key: settings.recovery.page.continue
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445922
+    m_Key: settings.recovery.page.retry
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445923
+    m_Key: settings.recovery.page.return
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445924
+    m_Key: settings.recovery.page.preview_date
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445925
+    m_Key: settings.recovery.page.preview_cards
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445926
+    m_Key: settings.recovery.page.preview_history
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445927
+    m_Key: settings.recovery.page.preview_languages
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

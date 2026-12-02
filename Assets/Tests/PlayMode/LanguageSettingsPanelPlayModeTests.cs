@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -217,6 +218,7 @@ namespace Gacha.Tests.PlayMode
             Action<MobileSettingsOperationResult> exportCompletion = null;
             Action<MobileSettingsOperationResult> importCompletion = null;
             Action<MobileSettingsOperationResult> diagnosticExportCompletion = null;
+            bool importCanBeRead = false;
             MobileSettingsIdentityState identityState = MobileSettingsIdentityState.Available;
             MobileSettingsIdentityResultData identityResult =
                 new MobileSettingsIdentityResultData(MobileSettingsIdentityOutcome.Failed, secret);
@@ -241,14 +243,9 @@ namespace Gacha.Tests.PlayMode
                     importPickerCalls++;
                     importCompletion = completed;
                 },
-                PreviewRecovery = _ => new MobileSettingsRecoveryPreviewData(
-                    DateTime.UtcNow,
-                    3,
-                    9,
-                    2,
-                    1,
-                    "ja",
-                    "zh-cn"),
+                PreviewRecovery = _ => importCanBeRead
+                    ? new MobileSettingsRecoveryPreviewData(DateTime.UtcNow, 3, 9, 2, 1, "ja", "zh-cn")
+                    : throw new InvalidDataException(secret),
                 RestoreRecovery = _ =>
                 {
                     restoreCalls++;
@@ -307,13 +304,27 @@ namespace Gacha.Tests.PlayMode
                 exportCompletion(new MobileSettingsOperationResult(true, path: secret));
                 yield return null;
                 Assert.That(page.RecoveryStatus.text, Is.EqualTo(CardUiText.Get("settings.recovery.status.exported_safe")));
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Exported));
+                Assert.That(page.RecoveryFlowTitle.text, Is.EqualTo(CardUiText.Get("settings.recovery.page.exported_heading")));
                 AssertPlayerTextDoesNotContain(page, secret);
+                yield return ScrollToAndTap(page, page.RecoveryFlowBackAction);
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Tools));
 
                 yield return ScrollToAndTap(page, page.ImportAction);
                 Tap(page.ImportAction);
                 Assert.That(importPickerCalls, Is.EqualTo(1));
                 importCompletion(new MobileSettingsOperationResult(true, path: secret));
                 yield return null;
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.ImportFailed));
+                Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.False);
+                Assert.That(restoreCalls, Is.Zero);
+                AssertPlayerTextDoesNotContain(page, secret);
+                yield return ScrollToAndTap(page, page.RetryImportAction);
+                Assert.That(importPickerCalls, Is.EqualTo(2));
+                importCanBeRead = true;
+                importCompletion(new MobileSettingsOperationResult(true, path: secret));
+                yield return null;
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
                 Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.True);
                 Assert.That(page.RecoveryPreview.text, Does.Contain(CardUiText.Get("language.ja")));
                 Assert.That(page.RecoveryPreview.text, Does.Contain(CardUiText.Get("language.zh")));
@@ -326,12 +337,17 @@ namespace Gacha.Tests.PlayMode
                 Tap(page.Confirmation.Cancel);
                 Assert.That(restoreCalls, Is.Zero);
                 Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.True);
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
 
                 yield return ScrollToAndTap(page, page.ConfirmImportAction);
                 Tap(page.Confirmation.DangerConfirm);
                 Tap(page.Confirmation.DangerConfirm);
                 Assert.That(restoreCalls, Is.EqualTo(1), "Import confirmation must be one-shot.");
                 Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.False);
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Restored));
+                Assert.That(page.RecoveryFlowTitle.text, Is.EqualTo(CardUiText.Get("settings.recovery.page.restored_heading")));
+                yield return ScrollToAndTap(page, page.RecoveryFlowBackAction);
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Tools));
 
                 yield return OpenSettingsSection(page, "diagnostics");
                 Assert.That(page.SaveProtectionStatus.text,

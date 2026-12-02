@@ -150,6 +150,11 @@ namespace Gacha.Presentation
             binding.Text("recovery/preview", page.RecoveryPreview);
             binding.Action("recovery/confirm", page.ConfirmImportAction);
             binding.Text("recovery/status", page.RecoveryStatus);
+            binding.Text("recovery/flow-title", page.RecoveryFlowTitle, true);
+            binding.Text("recovery/flow-body", page.RecoveryFlowBody);
+            binding.Text("recovery/flow-status", page.RecoveryFlowStatus);
+            binding.Action("recovery/retry", page.RetryImportAction);
+            binding.Action("recovery/return", page.RecoveryFlowBackAction);
             binding.Text("diagnostics/title", page.DiagnosticsTitle, true);
             binding.Text("diagnostics/description", page.DiagnosticsDescription);
             binding.Text("diagnostics/summary", page.DiagnosticsSummary);

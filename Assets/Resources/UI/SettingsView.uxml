@@ -46,15 +46,29 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="settings-recovery-card" class="settings-card mobile-card is-hidden">
-            <ui:Label name="settings-recovery-title" class="settings-card__title" />
-            <ui:Label name="settings-recovery-description" class="settings-card__description" />
-            <ui:VisualElement class="settings-action-grid">
-                <ui:VisualElement name="settings-export-slot" class="settings-action-slot" />
-                <ui:VisualElement name="settings-import-slot" class="settings-action-slot" />
-                <ui:VisualElement name="settings-confirm-import-slot" class="settings-action-slot" />
+            <ui:VisualElement name="settings-recovery-tools">
+                <ui:Label name="settings-recovery-title" class="settings-card__title" />
+                <ui:Label name="settings-recovery-description" class="settings-card__description" />
+                <ui:VisualElement class="settings-action-grid">
+                    <ui:VisualElement name="settings-export-slot" class="settings-action-slot" />
+                    <ui:VisualElement name="settings-import-slot" class="settings-action-slot" />
+                </ui:VisualElement>
+                <ui:Label name="settings-recovery-status" class="settings-card__status" />
             </ui:VisualElement>
-            <ui:Label name="settings-recovery-preview" class="settings-card__summary is-hidden" />
-            <ui:Label name="settings-recovery-status" class="settings-card__status" />
+            <ui:VisualElement name="settings-recovery-flow" class="settings-recovery-flow is-hidden">
+                <ui:VisualElement class="settings-recovery-flow__message">
+                    <ui:Label text="&#x2713;" class="settings-recovery-flow__check" picking-mode="Ignore" />
+                    <ui:Label name="settings-recovery-flow-title" class="settings-card__title" />
+                    <ui:Label name="settings-recovery-flow-body" class="settings-card__description" />
+                </ui:VisualElement>
+                <ui:Label name="settings-recovery-preview" class="settings-card__summary settings-recovery-flow__snapshot is-hidden" />
+                <ui:Label name="settings-recovery-flow-status" class="settings-card__status is-hidden" />
+                <ui:VisualElement class="settings-recovery-flow__actions">
+                    <ui:VisualElement name="settings-confirm-import-slot" class="settings-wide-action-slot is-hidden" />
+                    <ui:VisualElement name="settings-retry-import-slot" class="settings-wide-action-slot is-hidden" />
+                    <ui:VisualElement name="settings-recovery-return-slot" class="settings-wide-action-slot" />
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="settings-diagnostics-card" class="settings-card mobile-card is-hidden">

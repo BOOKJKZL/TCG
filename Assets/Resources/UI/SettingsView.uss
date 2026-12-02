@@ -158,6 +158,49 @@
     -unity-font-style: bold;
 }
 
+.settings-recovery-flow__message,
+.settings-recovery-flow__snapshot {
+    padding: 16px;
+    border-radius: 14px;
+    margin-bottom: 12px;
+    background-color: var(--ui-raised);
+}
+
+.settings-recovery-flow.is-complete .settings-recovery-flow__message {
+    align-items: center;
+    margin-top: auto;
+    margin-bottom: auto;
+    background-color: var(--ui-primary-soft);
+}
+
+.settings-recovery-flow__check {
+    display: none;
+    font-size: 42px;
+    color: var(--home-accent-ink);
+}
+
+.settings-recovery-flow.is-complete .settings-recovery-flow__check {
+    display: flex;
+}
+
+.settings-recovery-flow.is-complete .settings-recovery-flow__message .settings-card__description {
+    -unity-text-align: upper-center;
+}
+
+.settings-recovery-flow.is-error .settings-recovery-flow__message {
+    border-left-width: 4px;
+    border-left-color: var(--ui-error);
+}
+
+.settings-recovery-flow .settings-wide-action-slot {
+    margin-top: 10px;
+}
+
+.settings-recovery-flow__actions {
+    flex-shrink: 0;
+    margin-top: auto;
+}
+
 .settings-row {
     min-height: 62px;
     margin-top: 10px;

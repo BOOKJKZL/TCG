@@ -1548,6 +1548,82 @@ MonoBehaviour:
     m_Localized: "继续只恢复揭晓进度，库存和开包次数保持原值。"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445909
+    m_Localized: "预览备份"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445910
+    m_Localized: "备份可读取"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445911
+    m_Localized: "先核对备份内容，下一步会请你确认是否替换本机进度。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445912
+    m_Localized: "备份完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445913
+    m_Localized: "备份已导出"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445914
+    m_Localized: "备份已保存到你选择的位置。需要时可通过存档与恢复工具找回收藏。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445915
+    m_Localized: "恢复完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445916
+    m_Localized: "收藏已恢复"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445917
+    m_Localized: "已用所选备份恢复收藏。恢复前的存档已保存为安全备份。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445918
+    m_Localized: "未能导入"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445919
+    m_Localized: "备份未能读取"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445920
+    m_Localized: "请保留原文件。可重新选择本游戏支持的备份。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445921
+    m_Localized: "继续查看确认"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445922
+    m_Localized: "重新选择文件"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445923
+    m_Localized: "返回存档工具"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445924
+    m_Localized: "备份日期 {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445925
+    m_Localized: "不同印刷版 {0} · 卡牌总数 {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445926
+    m_Localized: "已开卡包 {0} · 开包记录 {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445927
+    m_Localized: "界面 {0} · 卡片资料 {1}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

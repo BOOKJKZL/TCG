@@ -254,19 +254,20 @@ namespace Gacha.Tests.PlayMode
         [UnityTest]
         public IEnumerator Settings_RecoveryConfirmation_IsReachableAndRestoresOnlyAfterExplicitConfirmation()
         {
-            foreach (LayoutCase sample in Cases("en"))
+            foreach (LayoutCase sample in Cases("zh").Append(new LayoutCase("en", 720, 1600)))
             {
                 yield return Load("005_SettingScene", "MainMenuBackController", sample);
                 Component controller = Controller("MainMenuBackController");
                 var page = Property<MobileSettingsPresenter>(controller, "SettingsPresenter");
                 int restores = 0;
+                bool validBackup = false;
                 SetField(controller, "operationOverridesForTests", new MobileSettingsOperationOverrides
                 {
                     RecoveryAvailable = () => true,
                     PickerBusy = () => false,
                     ChooseImport = completed => completed(new MobileSettingsOperationResult(true, path: Sentinel)),
-                    PreviewRecovery = _ => new MobileSettingsRecoveryPreviewData(
-                        new DateTime(2026, 10, 26, 0, 0, 0, DateTimeKind.Utc), 123456, 999999, 8888, 7777, "ja", "ja"),
+                    PreviewRecovery = _ => validBackup ? new MobileSettingsRecoveryPreviewData(
+                        new DateTime(2026, 10, 26, 0, 0, 0, DateTimeKind.Utc), 123456, 999999, 8888, 7777, "ja", "ja") : null,
                     RestoreRecovery = _ => { restores++; return true; },
                     CancelPendingPicker = () => { }
                 });
@@ -274,9 +275,27 @@ namespace Gacha.Tests.PlayMode
                 viewport = new LayoutViewport(page.Document, sample);
                 viewport.Bind(page.Shell);
                 viewport.Bind(page.Confirmation.Sheet);
+                VisualElement recoveryEntry = page.Scroll.Q("settings-open-recovery");
+                yield return Reach(recoveryEntry);
+                Tap(recoveryEntry);
                 yield return Reach(page.ImportAction.Root);
                 Tap(page.ImportAction.Root);
+                yield return Until(() => page.RecoveryPage == MobileSettingsRecoveryPage.ImportFailed, "safe rejected backup");
+                Assert.That(Property<bool>(controller, "HasPendingImport"), Is.False);
+                Assert.That(restores, Is.Zero);
+                yield return Reach(page.RecoveryFlowBackAction.Root);
+                Tap(page.RecoveryFlowBackAction.Root);
+                yield return Until(() => page.RecoveryPage == MobileSettingsRecoveryPage.Tools, "return to recovery tools");
+                yield return Reach(page.ImportAction.Root);
+                Tap(page.ImportAction.Root);
+                yield return Until(() => page.RecoveryPage == MobileSettingsRecoveryPage.ImportFailed, "reopen after a bad file");
+                yield return Reach(page.RetryImportAction.Root);
+                validBackup = true;
+                Tap(page.RetryImportAction.Root);
                 yield return Until(() => Property<bool>(controller, "HasPendingImport"), "recovery preview");
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
+                Assert.That(page.RecoveryPreview.text, Does.Contain("999999"));
+                Assert.That(page.RecoveryPreview.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
                 yield return Reach(page.ConfirmImportAction.Root);
                 Tap(page.ConfirmImportAction.Root);
                 yield return Settle();
@@ -293,6 +312,10 @@ namespace Gacha.Tests.PlayMode
                 Tap(page.Confirmation.DangerConfirm.Root);
                 Assert.That(restores, Is.EqualTo(1));
                 Assert.That(Property<bool>(controller, "HasPendingImport"), Is.False);
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Restored));
+                yield return Reach(page.RecoveryFlowBackAction.Root);
+                Tap(page.RecoveryFlowBackAction.Root);
+                yield return Until(() => page.RecoveryPage == MobileSettingsRecoveryPage.Tools, "return after successful recovery");
                 AssertNoSentinel(page.Document.rootVisualElement);
                 ReleaseViewport();
             }

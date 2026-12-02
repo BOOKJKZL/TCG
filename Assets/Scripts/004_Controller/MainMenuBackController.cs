@@ -80,6 +80,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             ExportSave = ExportSave,
             ChooseImport = ChooseImport,
             ConfirmImport = RequestImportConfirmation,
+            CloseRecoveryFlow = CloseRecoveryFlow,
             ExportDiagnostics = ExportDiagnostics,
             ClearDiagnostics = RequestClearDiagnostics,
             ConnectIdentity = ConnectIdentity,
@@ -154,6 +155,11 @@ public sealed class MainMenuBackController : MonoBehaviour
             return true;
         if (navigationRequested || busy)
             return true;
+        if (presenter?.RecoveryFlowActive == true)
+        {
+            CloseRecoveryFlow();
+            return true;
+        }
         if (presenter?.TryCloseSection() == true)
             return true;
         Navigate(SettingsReturnNavigation.PeekOrDefault());
@@ -299,6 +305,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                     Debug.Log("Recovery export completed through the document picker.");
                     recoveryStatusKey = "settings.recovery.status.exported_safe";
                     recoveryStatusError = false;
+                    presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Exported);
                     UIFeedbackService.Play(FeedbackCue.Confirm);
                 }
                 else if (result != null && result.Cancelled)
@@ -347,7 +354,10 @@ public sealed class MainMenuBackController : MonoBehaviour
             SetRecoveryUnavailable();
             return;
         }
-        int generation = BeginBusy(presenter.ImportAction);
+        MobileActionControl source = presenter.RecoveryPage == MobileSettingsRecoveryPage.ImportFailed
+            ? presenter.RetryImportAction
+            : presenter.ImportAction;
+        int generation = BeginBusy(source);
         try
         {
             pickerRequestActive = true;
@@ -356,7 +366,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                 pickerRequestActive = false;
                 if (!CanComplete(generation))
                     return;
-                EndBusy(presenter.ImportAction);
+                EndBusy(source);
                 if (result != null && result.Succeeded)
                     PreviewImport(result.Path);
                 else if (result != null && result.Cancelled)
@@ -368,7 +378,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                 else
                 {
                     Debug.LogWarning("Recovery import picker failed: " + result?.DeveloperDetail);
-                    SetRecoveryFailure();
+                    ShowImportFailure();
                 }
                 RefreshAll();
             };
@@ -388,8 +398,8 @@ public sealed class MainMenuBackController : MonoBehaviour
         {
             pickerRequestActive = false;
             Debug.LogWarning("Recovery import picker failed: " + exception);
-            EndBusy(presenter.ImportAction);
-            SetRecoveryFailure();
+            EndBusy(source);
+            ShowImportFailure();
             RefreshAll();
         }
     }
@@ -415,6 +425,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             pendingImportPath = path;
             recoveryStatusKey = "settings.recovery.status.preview_ready";
             recoveryStatusError = false;
+            presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Preview);
             UIFeedbackService.Play(FeedbackCue.Confirm);
             RefreshAll();
             return true;
@@ -422,10 +433,7 @@ public sealed class MainMenuBackController : MonoBehaviour
         catch (Exception exception)
         {
             Debug.LogWarning("Recovery preview failed: " + exception);
-            pendingPreview = null;
-            pendingPreviewOverride = null;
-            pendingImportPath = null;
-            SetRecoveryFailure();
+            ShowImportFailure();
             RefreshAll();
             return false;
         }
@@ -487,6 +495,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             recoveryStatusKey = "settings.recovery.status.imported_safe";
             recoveryStatusError = false;
             EndBusy(presenter.ConfirmImportAction);
+            presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Restored);
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
             if (CloudSaveServiceWrapper.IsReady && Inventory.Instance != null)
                 _ = CloudSaveServiceWrapper.SaveInventoryAsync(Inventory.Instance.Data);
@@ -834,6 +843,9 @@ public sealed class MainMenuBackController : MonoBehaviour
             ? FormatRecoveryPreview(pendingPreviewOverride)
             : pendingPreview == null ? null : FormatRecoveryPreview(pendingPreview));
         presenter.SetStatus(presenter.RecoveryStatus, CardUiText.Get(recoveryStatusKey), recoveryStatusError);
+        presenter.SetRecoveryPreviewError(recoveryStatusError && presenter.RecoveryPage == MobileSettingsRecoveryPage.Preview
+            ? CardUiText.Get(recoveryStatusKey)
+            : null);
         MobileSettingsDiagnosticsData diagnosticStatus = GetDiagnosticsStatus();
         presenter.SetDiagnosticsSummary(
             FormatDiagnosticsSummary(diagnosticStatus),
@@ -1058,6 +1070,28 @@ public sealed class MainMenuBackController : MonoBehaviour
         UIFeedbackService.Play(FeedbackCue.Error);
     }
 
+    private void ShowImportFailure()
+    {
+        pendingPreview = null;
+        pendingPreviewOverride = null;
+        pendingImportPath = null;
+        SetRecoveryFailure();
+        presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.ImportFailed);
+    }
+
+    private void CloseRecoveryFlow()
+    {
+        if (busy)
+            return;
+        pendingPreview = null;
+        pendingPreviewOverride = null;
+        pendingImportPath = null;
+        recoveryStatusKey = "settings.recovery.status.ready";
+        recoveryStatusError = false;
+        presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Tools);
+        RefreshAll();
+    }
+
     private void SetDiagnosticsFailure()
     {
         diagnosticsStatusKey = "settings.diagnostics.status.error_safe";
@@ -1103,26 +1137,33 @@ public sealed class MainMenuBackController : MonoBehaviour
     }
 
     private static string FormatRecoveryPreview(InventoryRecoveryPreview preview) =>
-        CardUiText.Format(
-            "settings.recovery.preview",
-            preview.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+        FormatRecoveryPreview(
+            preview.CreatedAtUtc,
             preview.DistinctPrintingCount,
             preview.TotalCardCount,
             preview.TotalProductsOpened,
             preview.HistoryCount,
-            CardUiText.LanguageName(preview.UiLanguageId),
-            CardUiText.LanguageName(preview.ContentLanguageId));
+            preview.UiLanguageId,
+            preview.ContentLanguageId);
 
     private static string FormatRecoveryPreview(MobileSettingsRecoveryPreviewData preview) =>
-        CardUiText.Format(
-            "settings.recovery.preview",
-            preview.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+        FormatRecoveryPreview(
+            preview.CreatedAtUtc,
             preview.DistinctPrintings,
             preview.TotalCards,
             preview.TotalProducts,
             preview.HistoryCount,
-            CardUiText.LanguageName(preview.UiLanguageId),
-            CardUiText.LanguageName(preview.ContentLanguageId));
+            preview.UiLanguageId,
+            preview.ContentLanguageId);
+
+    private static string FormatRecoveryPreview(DateTime createdAtUtc, int printings, long cards, long packs,
+        int openings, string uiLanguageId, string cardLanguageId) =>
+        string.Join("\n",
+            CardUiText.Format("settings.recovery.page.preview_date", createdAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")),
+            CardUiText.Format("settings.recovery.page.preview_cards", printings, cards),
+            CardUiText.Format("settings.recovery.page.preview_history", packs, openings),
+            CardUiText.Format("settings.recovery.page.preview_languages", CardUiText.LanguageName(uiLanguageId),
+                CardUiText.LanguageName(cardLanguageId)));
 
     private static string FormatDiagnosticsSummary(MobileSettingsDiagnosticsData status) =>
         CardUiText.Format(

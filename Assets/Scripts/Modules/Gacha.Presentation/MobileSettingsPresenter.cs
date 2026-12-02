@@ -30,6 +30,15 @@ namespace Gacha.Presentation
         SafeMerge
     }
 
+    public enum MobileSettingsRecoveryPage
+    {
+        Tools,
+        Preview,
+        Exported,
+        Restored,
+        ImportFailed
+    }
+
     public sealed class MobileSettingsOperationResult
     {
         public MobileSettingsOperationResult(
@@ -201,6 +210,7 @@ namespace Gacha.Presentation
         public Action ExportSave { get; set; }
         public Action ChooseImport { get; set; }
         public Action ConfirmImport { get; set; }
+        public Action CloseRecoveryFlow { get; set; }
         public Action ConnectIdentity { get; set; }
         public Action KeepLocal { get; set; }
         public Action UseCloud { get; set; }
@@ -230,6 +240,8 @@ namespace Gacha.Presentation
         private readonly Label supportGroup;
         private readonly SettingsSection[] sections;
         private readonly SettingsSection accountSection;
+        private readonly VisualElement recoveryTools;
+        private readonly VisualElement recoveryFlow;
         private SettingsSection activeSection;
         private MobileSettingsIdentityState identityState;
         private readonly MobileActionControl[] settingActions;
@@ -289,6 +301,9 @@ namespace Gacha.Presentation
             typography = MobileTypography.Bind(Shell.Root, MobileTypographyProfiles.Settings);
 
             hub = RequiredElement("settings-hub");
+            recoveryTools = RequiredElement("settings-recovery-tools");
+            recoveryFlow = RequiredElement("settings-recovery-flow");
+            Scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnRecoveryViewportChanged);
             experienceGroup = RequiredLabel("settings-group-experience");
             contentGroup = RequiredLabel("settings-group-content");
             supportGroup = RequiredLabel("settings-group-support");
@@ -323,7 +338,12 @@ namespace Gacha.Presentation
                 "settings-confirm-import-slot",
                 "settings-confirm-import-action",
                 callbacks.ConfirmImport,
-                MobileActionTone.Danger);
+                MobileActionTone.Primary);
+            RetryImportAction = Add("settings-retry-import-slot", "settings-retry-import-action",
+                callbacks.ChooseImport, MobileActionTone.Primary);
+            RecoveryFlowBackAction = Add("settings-recovery-return-slot", "settings-recovery-return-action",
+                callbacks.CloseRecoveryFlow ?? (() => ShowRecoveryPage(MobileSettingsRecoveryPage.Tools)),
+                MobileActionTone.Quiet);
             ExportDiagnosticsAction = Add(
                 "settings-diagnostics-export-slot",
                 "settings-diagnostics-export-action",
@@ -345,6 +365,7 @@ namespace Gacha.Presentation
             {
                 UiLanguageAction, CardLanguageAction, SoundAction, MotionAction, HapticsAction,
                 SpeedAction, WifiOnlyAction, ExportAction, ImportAction, ConfirmImportAction,
+                RetryImportAction, RecoveryFlowBackAction,
                 ExportDiagnosticsAction, ClearDiagnosticsAction,
                 IdentityAction, KeepLocalAction, UseCloudAction, MergeAction
             };
@@ -372,6 +393,9 @@ namespace Gacha.Presentation
             RecoveryDescription = RequiredLabel("settings-recovery-description");
             RecoveryPreview = RequiredLabel("settings-recovery-preview");
             RecoveryStatus = RequiredLabel("settings-recovery-status");
+            RecoveryFlowTitle = RequiredLabel("settings-recovery-flow-title");
+            RecoveryFlowBody = RequiredLabel("settings-recovery-flow-body");
+            RecoveryFlowStatus = RequiredLabel("settings-recovery-flow-status");
             DiagnosticsTitle = RequiredLabel("settings-diagnostics-title");
             DiagnosticsDescription = RequiredLabel("settings-diagnostics-description");
             DiagnosticsSummary = RequiredLabel("settings-diagnostics-summary");
@@ -412,6 +436,8 @@ namespace Gacha.Presentation
         public MobileActionControl ExportAction { get; }
         public MobileActionControl ImportAction { get; }
         public MobileActionControl ConfirmImportAction { get; }
+        public MobileActionControl RetryImportAction { get; }
+        public MobileActionControl RecoveryFlowBackAction { get; }
         public MobileActionControl ExportDiagnosticsAction { get; }
         public MobileActionControl ClearDiagnosticsAction { get; }
         public MobileActionControl IdentityAction { get; }
@@ -433,6 +459,11 @@ namespace Gacha.Presentation
         public Label RecoveryTitle { get; }
         public Label RecoveryDescription { get; }
         public Label RecoveryPreview { get; }
+        public Label RecoveryFlowTitle { get; }
+        public Label RecoveryFlowBody { get; }
+        public Label RecoveryFlowStatus { get; }
+        public MobileSettingsRecoveryPage RecoveryPage { get; private set; }
+        public bool RecoveryFlowActive => activeSection?.Id == "recovery" && RecoveryPage != MobileSettingsRecoveryPage.Tools;
         public Label RecoveryStatus { get; }
         public Label DiagnosticsTitle { get; }
         public Label DiagnosticsDescription { get; }
@@ -503,7 +534,9 @@ namespace Gacha.Presentation
             RecoveryDescription.text = CardUiText.Get("settings.recovery.description");
             ExportAction.SetLabel(CardUiText.Get("settings.recovery.action.export"));
             ImportAction.SetLabel(CardUiText.Get("settings.recovery.action.preview"));
-            ConfirmImportAction.SetLabel(CardUiText.Get("settings.recovery.action.confirm"));
+            ConfirmImportAction.SetLabel(CardUiText.Get("settings.recovery.page.continue"));
+            RetryImportAction.SetLabel(CardUiText.Get("settings.recovery.page.retry"));
+            RefreshRecoveryPageText();
             DiagnosticsTitle.text = CardUiText.Get("settings.diagnostics.title");
             DiagnosticsDescription.text = CardUiText.Get("settings.diagnostics.description");
             ExportDiagnosticsAction.SetLabel(CardUiText.Get("settings.diagnostics.action.export"));
@@ -542,6 +575,86 @@ namespace Gacha.Presentation
         {
             RecoveryPreview.text = text ?? string.Empty;
             RecoveryPreview.EnableInClassList("is-hidden", string.IsNullOrWhiteSpace(text));
+        }
+
+        public void SetRecoveryPreviewError(string text)
+        {
+            SetStatus(RecoveryFlowStatus, text ?? string.Empty, true);
+            RecoveryFlowStatus.EnableInClassList("is-hidden", string.IsNullOrEmpty(text));
+        }
+
+        public void ShowRecoveryPage(MobileSettingsRecoveryPage page)
+        {
+            if (RecoveryPage == page)
+                return;
+            MobileSettingsRecoveryPage previous = RecoveryPage;
+            RecoveryPage = page;
+            recoveryTools.EnableInClassList("is-hidden", page != MobileSettingsRecoveryPage.Tools);
+            recoveryFlow.EnableInClassList("is-hidden", page == MobileSettingsRecoveryPage.Tools);
+            recoveryFlow.EnableInClassList("is-complete",
+                page == MobileSettingsRecoveryPage.Exported || page == MobileSettingsRecoveryPage.Restored);
+            recoveryFlow.EnableInClassList("is-error", page == MobileSettingsRecoveryPage.ImportFailed);
+            ConfirmImportAction.Root.parent.EnableInClassList("is-hidden", page != MobileSettingsRecoveryPage.Preview);
+            RetryImportAction.Root.parent.EnableInClassList("is-hidden", page != MobileSettingsRecoveryPage.ImportFailed);
+            RefreshRecoveryPageText();
+            RefreshPageTitle();
+            if (activeSection?.Id != "recovery")
+                return;
+            UpdateRecoveryHeight(Scroll.contentViewport.layout.height);
+            Scroll.scrollOffset = Vector2.zero;
+            Scroll.schedule.Execute(() =>
+            {
+                if (disposed || activeSection?.Id != "recovery" || RecoveryPage != page)
+                    return;
+                if (page == MobileSettingsRecoveryPage.Tools)
+                {
+                    bool exported = previous == MobileSettingsRecoveryPage.Exported;
+                    MobileActionControl source = exported ? ExportAction : ImportAction;
+                    Scroll.ScrollTo(source.Root);
+                    source.Root.Focus();
+                    MobileAccessibility.RequestFocus(exported ? "settings/recovery/export" : "settings/recovery/import");
+                }
+                else
+                {
+                    MobileAccessibility.RequestFocus("settings/recovery/flow-title");
+                }
+            }).StartingIn(32);
+        }
+
+        private void OnRecoveryViewportChanged(GeometryChangedEvent change) =>
+            UpdateRecoveryHeight(change.newRect.height);
+
+        private void UpdateRecoveryHeight(float height)
+        {
+            if (!RecoveryFlowActive || !(height > 0f))
+                return;
+            IResolvedStyle scrollStyle = Scroll.contentContainer.resolvedStyle;
+            IResolvedStyle card = recoveryFlow.parent.resolvedStyle;
+            float reserved = scrollStyle.paddingTop + scrollStyle.paddingBottom +
+                card.paddingTop + card.paddingBottom + card.borderTopWidth + card.borderBottomWidth +
+                card.marginTop + card.marginBottom;
+            recoveryFlow.style.minHeight = Mathf.Max(0f, height - reserved);
+        }
+
+        private string RecoveryPageKey()
+        {
+            switch (RecoveryPage)
+            {
+                case MobileSettingsRecoveryPage.Preview: return "settings.recovery.page.preview";
+                case MobileSettingsRecoveryPage.Exported: return "settings.recovery.page.exported";
+                case MobileSettingsRecoveryPage.Restored: return "settings.recovery.page.restored";
+                case MobileSettingsRecoveryPage.ImportFailed: return "settings.recovery.page.import_failed";
+                default: return null;
+            }
+        }
+
+        private void RefreshRecoveryPageText()
+        {
+            string key = RecoveryPageKey();
+            RecoveryFlowTitle.text = key == null ? string.Empty : CardUiText.Get(key + "_heading");
+            RecoveryFlowBody.text = key == null ? string.Empty : CardUiText.Get(key + "_body");
+            RecoveryFlowBackAction.SetLabel(CardUiText.Get(RecoveryPage == MobileSettingsRecoveryPage.Preview
+                ? "common.action.cancel" : "settings.recovery.page.return"));
         }
 
         public void SetDiagnosticsSummary(string summary, string saveProtection, bool protectionActive)
@@ -626,6 +739,8 @@ namespace Gacha.Presentation
             ExportAction.SetEnabled(enabled && recoveryAvailable);
             ImportAction.SetEnabled(enabled && recoveryAvailable);
             ConfirmImportAction.SetEnabled(enabled && recoveryAvailable && hasPendingImport);
+            RetryImportAction.SetEnabled(enabled && recoveryAvailable);
+            RecoveryFlowBackAction.SetEnabled(enabled);
             ExportDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
             ClearDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
             IdentityAction.SetEnabled(enabled && identityAvailable);
@@ -645,6 +760,7 @@ namespace Gacha.Presentation
                 return;
             disposed = true;
             CardUiText.TextChanged -= RefreshCurrentText;
+            Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnRecoveryViewportChanged);
             accessibility?.Dispose();
             typography?.Dispose();
             VisualElement documentRoot = Document != null ? Document.rootVisualElement : null;
@@ -731,7 +847,7 @@ namespace Gacha.Presentation
             if (activeSection == null)
                 TopBar.SetText(CardUiText.Get("settings.title"), CardUiText.Get("settings.subtitle"));
             else
-                TopBar.SetText(CardUiText.Get(activeSection.TitleKey), null);
+                TopBar.SetText(CardUiText.Get(RecoveryFlowActive ? RecoveryPageKey() : activeSection.TitleKey), null);
         }
 
         private MobileActionControl Add(

@@ -1557,6 +1557,82 @@ MonoBehaviour:
     m_Localized: "Resuming continues the reveal and keeps your saved cards and pack totals unchanged."
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445909
+    m_Localized: "Preview backup"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445910
+    m_Localized: "Verified backup"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445911
+    m_Localized: "Review the saved collection. The next step asks whether to replace your local progress."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445912
+    m_Localized: "Backup complete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445913
+    m_Localized: "Backup exported"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445914
+    m_Localized: "The file is at the location you chose. You can use it to restore your collection from Recovery tools."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445915
+    m_Localized: "Restore complete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445916
+    m_Localized: "Collection restored"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445917
+    m_Localized: "The selected backup restored your collection. A safety copy of the previous save was kept."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445918
+    m_Localized: "Import failed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445919
+    m_Localized: "Could not read the backup"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445920
+    m_Localized: "Keep the original file. Choose a supported backup to try again."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445921
+    m_Localized: "Continue to confirmation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445922
+    m_Localized: "Choose another file"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445923
+    m_Localized: "Back to recovery tools"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445924
+    m_Localized: "Created {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445925
+    m_Localized: "Distinct printings {0} · Total cards {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445926
+    m_Localized: "Packs opened {0} · Opening records {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445927
+    m_Localized: "Interface {0} · Card content {1}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
