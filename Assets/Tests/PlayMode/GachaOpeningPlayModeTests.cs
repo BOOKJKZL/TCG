@@ -759,6 +759,43 @@ namespace Gacha.Tests.PlayMode
                     yield return visualCapture.Capture("gacha-ten-pack-summary", "Summary; existing test completed 10 packs and 110 cards",
                         document.rootVisualElement.Q<VisualElement>("summary-stage"));
 
+                VisualElement historyButton = document.rootVisualElement.Q("summary-opening-history-button");
+                Assert.That(historyButton.Q<Label>().text, Is.EqualTo("Opening history"));
+                SendTap(historyButton);
+                yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("gacha-title").text ==
+                    "Opening history", "opening history from the real results button");
+                var historyPage = document.rootVisualElement.Q("gacha-opening-history-page");
+                var historyList = historyPage.Q<ListView>("gacha-opening-history-list");
+                var records = historyList.itemsSource.Cast<ProductOpeningHistoryEntry>().ToArray();
+                Assert.That(records.Select(entry => entry.TransactionId),
+                    Is.EqualTo(store.GetOpeningHistory(4).Select(entry => entry.TransactionId)));
+                Assert.That(records[0].ProductCount, Is.EqualTo(10));
+                Assert.That(records[0].CardCount, Is.EqualTo(110));
+                Assert.That(resultsList.childCount, Is.EqualTo(110));
+                accessibility.Refresh();
+                Assert.That(accessibility.Model.Nodes.Any(node =>
+                    node.Id.StartsWith("gacha/opening-record/", StringComparison.Ordinal)), Is.True);
+                if (visualCapture != null)
+                    yield return visualCapture.Capture("gacha-opening-history", "Saved opening history from the result page",
+                        historyPage);
+
+                ApplicationServices.Languages.SelectUiLanguage("zh");
+                yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("gacha-title").text ==
+                    "开包记录", "Chinese opening history");
+                ApplicationServices.Languages.SelectUiLanguage("ja");
+                yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("gacha-title").text ==
+                    "開封履歴", "Japanese opening history");
+                ApplicationServices.Languages.SelectUiLanguage("en");
+                yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("gacha-title").text ==
+                    "Opening history", "English opening history");
+                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                yield return null;
+                Assert.That(document.rootVisualElement.Q<Label>("summary-title").text, Is.EqualTo("Batch complete"));
+                Assert.That(resultsList.childCount, Is.EqualTo(110));
+                Assert.That(store.ProductsOpened, Is.EqualTo(13));
+                Assert.That(store.GetOpeningHistory(4).Select(entry => entry.TransactionId),
+                    Is.EqualTo(records.Select(entry => entry.TransactionId)));
+
                 InvokePrivate(controller, "ShowSelectionPage");
                 yield return null;
                 accessibility.Refresh();
@@ -833,6 +870,95 @@ namespace Gacha.Tests.PlayMode
         [UnityTest]
         public IEnumerator DefaultStore_TemporaryWriteFailureKeepsPackPreparedUntilRetry() =>
             VerifyFailedOpening(false);
+
+        [UnityTest]
+        public IEnumerator DefaultStore_ResumesCommittedRevealAndHistoryWithoutASecondDraw()
+        {
+            const string preference = "gacha.opening.presentation";
+            Type controllerType = Type.GetType("GachaViewController, Gacha.Runtime.Controllers", true);
+            PropertyInfo catalogOverride = controllerType.GetProperty("CatalogProviderOverride");
+            object previousCatalog = catalogOverride.GetValue(null);
+            bool previousReduceMotion = UIFeedbackService.ReduceMotion;
+            string previousProgress = PlayerPrefs.GetString(preference, string.Empty);
+            bool hadProgress = PlayerPrefs.HasKey(preference);
+            using var save = new IsolatedPlayerSave();
+            save.Initialize();
+            try
+            {
+                PlayerPrefs.DeleteKey(preference);
+                UIFeedbackService.Configure(true, UIFeedbackService.HapticsEnabled,
+                    UIFeedbackService.AnimationSpeed, UIFeedbackService.SoundEnabled);
+                catalogOverride.SetValue(null, new OpeningCatalog());
+                yield return SceneManager.LoadSceneAsync("003_GachaScene", LoadSceneMode.Single);
+                var controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
+                yield return WaitForLocalizedUi(() => (bool)GetProperty(controller, "IsReady"), "Opening ready");
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Selection"));
+                Assert.That(InvokeBool(controller, "PrepareSelectedProduct"), Is.True);
+                Assert.That(InvokeBool(controller, "TearPack"), Is.True);
+                yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Revealing",
+                    "New opening committed");
+                Assert.That(InvokeBool(controller, "RevealNextCard"), Is.True);
+                yield return WaitForLocalizedUi(() => PlayerPrefs.GetString(preference, string.Empty)
+                    .EndsWith(":1:reveal", StringComparison.Ordinal), "First fully displayed reveal saved");
+
+                var service = (ProductOpeningService)GetPrivateField(controller, "openingService");
+                ProductOpeningHistoryEntry original = service.GetOpeningHistory().Single();
+                int cardCount = original.CardCount;
+                string snapshot = save.InventorySnapshot;
+                string firstName = controller.GetComponent<UIDocument>().rootVisualElement.Q<Label>("reveal-name").text;
+                save.VerifyReload(1);
+
+                yield return SceneManager.LoadSceneAsync("003_GachaScene", LoadSceneMode.Single);
+                controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
+                yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Recovery",
+                    "Saved opening entry restored");
+                Assert.That(((MobileActionControl)GetPrivateField(controller, "recoveryHistoryAction")).TryActivate(),
+                    Is.True);
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("History"));
+                var history = controller.GetComponent<UIDocument>().rootVisualElement.Q<ListView>(
+                    "gacha-opening-history-list");
+                Assert.That(history.itemsSource.Cast<ProductOpeningHistoryEntry>().Single().TransactionId,
+                    Is.EqualTo(original.TransactionId));
+                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Recovery"));
+                Assert.That(((MobileActionControl)GetPrivateField(controller, "recoveryContinueAction")).TryActivate(),
+                    Is.True);
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Revealing"));
+                Assert.That(GetProperty(controller, "RevealedCount"), Is.EqualTo(1));
+                Assert.That(controller.GetComponent<UIDocument>().rootVisualElement.Q<Label>("reveal-name").text,
+                    Is.EqualTo(firstName));
+                Assert.That(InvokeBool(controller, "TearPack"), Is.False);
+                Assert.That(save.InventorySnapshot, Is.EqualTo(snapshot));
+
+                yield return SceneManager.LoadSceneAsync("003_GachaScene", LoadSceneMode.Single);
+                controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
+                yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Recovery",
+                    "Interrupted resumed presentation remains available");
+                Assert.That(((MobileActionControl)GetPrivateField(controller, "recoveryResultsAction")).TryActivate(),
+                    Is.True);
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Summary"));
+                Assert.That(controller.GetComponent<UIDocument>().rootVisualElement.Q<ScrollView>("summary-list").childCount,
+                    Is.EqualTo(cardCount));
+                Assert.That(PlayerPrefs.GetString(preference), Is.EqualTo(original.TransactionId + ":" + cardCount + ":complete"));
+                Assert.That(save.InventorySnapshot, Is.EqualTo(snapshot));
+                save.VerifyReload(1);
+
+                yield return SceneManager.LoadSceneAsync("003_GachaScene", LoadSceneMode.Single);
+                controller = (Component)UnityEngine.Object.FindFirstObjectByType(controllerType);
+                yield return WaitForLocalizedUi(() => (bool)GetProperty(controller, "IsReady"), "Completed opening stays in history");
+                Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Selection"));
+                Assert.That(save.InventorySnapshot, Is.EqualTo(snapshot));
+            }
+            finally
+            {
+                if (hadProgress) PlayerPrefs.SetString(preference, previousProgress);
+                else PlayerPrefs.DeleteKey(preference);
+                PlayerPrefs.Save();
+                UIFeedbackService.Configure(previousReduceMotion, UIFeedbackService.HapticsEnabled,
+                    UIFeedbackService.AnimationSpeed, UIFeedbackService.SoundEnabled);
+                catalogOverride.SetValue(null, previousCatalog);
+            }
+        }
 
         private static IEnumerator VerifyFailedOpening(bool lockForRecovery)
         {

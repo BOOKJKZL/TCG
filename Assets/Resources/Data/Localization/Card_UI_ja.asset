@@ -1494,6 +1494,38 @@ MonoBehaviour:
     m_Localized: "絞り込みを閉じる"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445891
+    m_Localized: "開封履歴"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445892
+    m_Localized: "{0} · {1} パック · {2} 枚 · 新規 {3} 枚 · {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445893
+    m_Localized: "前回の開封を続ける"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445894
+    m_Localized: "カードは保存済みです"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445895
+    m_Localized: "前回の開封を続けるか、その回のカードをすべて確認できます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445896
+    m_Localized: "開封結果は保存済みです。カードコンテンツを再インストールするか、開封履歴を確認してください。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445897
+    m_Localized: "公開済み {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445898
+    m_Localized: "公開を続ける"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

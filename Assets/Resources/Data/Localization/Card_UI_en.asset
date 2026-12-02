@@ -1485,6 +1485,38 @@ MonoBehaviour:
     m_Localized: "Hide filters"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445891
+    m_Localized: "Opening history"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445892
+    m_Localized: "Packs {1} · Cards {2} · New {3} · {4} · {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445893
+    m_Localized: "Continue your opening"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445894
+    m_Localized: "Your cards are saved"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445895
+    m_Localized: "Continue revealing or see all cards from this opening."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445896
+    m_Localized: "This opening is saved. Reinstall the card content to reveal its cards, or view the opening history."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445897
+    m_Localized: "Revealed {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445898
+    m_Localized: "Continue revealing"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

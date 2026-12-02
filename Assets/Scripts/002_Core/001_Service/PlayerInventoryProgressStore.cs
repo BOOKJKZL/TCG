@@ -8,17 +8,28 @@ public sealed class PlayerInventoryProgressStore : IInventoryProgressStore
 {
     private const int MaximumHistoryEntries = 250;
     private readonly Inventory inventory;
-    private readonly Action<InventoryData> saveLocal;
+    private readonly Action<InventoryData, OpeningPresentationReceipt> saveLocal;
 
     public PlayerInventoryProgressStore()
-        : this(null, LocalSaveService.Commit)
+        : this(null, (data, presentation) => LocalSaveService.Commit(data, presentation))
     {
     }
 
     public PlayerInventoryProgressStore(Inventory inventory, Action<InventoryData> saveLocal)
+        : this(inventory, AdaptSave(saveLocal))
+    {
+    }
+
+    private PlayerInventoryProgressStore(Inventory inventory, Action<InventoryData, OpeningPresentationReceipt> saveLocal)
     {
         this.inventory = inventory;
         this.saveLocal = saveLocal ?? throw new ArgumentNullException(nameof(saveLocal));
+    }
+
+    private static Action<InventoryData, OpeningPresentationReceipt> AdaptSave(Action<InventoryData> saveLocal)
+    {
+        if (saveLocal == null) throw new ArgumentNullException(nameof(saveLocal));
+        return (data, _) => saveLocal(data);
     }
 
     public int GetProductsOpened(string productId)
@@ -89,7 +100,20 @@ public sealed class PlayerInventoryProgressStore : IInventoryProgressStore
                     target.Data.OpeningHistory.Count - MaximumHistoryEntries);
             }
             target.Data.Touch();
-            saveLocal(target.Data);
+            var presentation = new OpeningPresentationReceipt
+            {
+                TransactionId = request.TransactionId,
+                Packs = productCommits.Select(commit => new OpeningPresentationPack
+                {
+                    Ordinal = commit.ProductsOpened,
+                    Cards = commit.Awards.Select(award => new OpeningPresentationCard
+                    {
+                        PrintingId = award.PrintingId,
+                        PreviousCount = award.PreviousCount
+                    }).ToList()
+                }).ToList()
+            };
+            saveLocal(target.Data, presentation);
             return new ProductInventoryBatchCommit(request.TransactionId, productCommits.AsReadOnly());
         }
         catch

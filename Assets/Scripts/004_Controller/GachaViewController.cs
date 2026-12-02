@@ -23,6 +23,8 @@ public sealed class GachaViewController : MonoBehaviour
         CommittedFailure,
         Revealing,
         Summary,
+        Recovery,
+        History,
         Error
     }
 
@@ -32,6 +34,14 @@ public sealed class GachaViewController : MonoBehaviour
         public AsyncCardImageView Image;
         public Label Name;
         public Label Metadata;
+        public IDisposable Accessibility;
+    }
+
+    private sealed class OpeningHistoryRow
+    {
+        public Image Artwork;
+        public Label Product;
+        public Label Details;
         public IDisposable Accessibility;
     }
 
@@ -69,6 +79,11 @@ public sealed class GachaViewController : MonoBehaviour
     private ProductOddsSummary selectedOdds;
     private ProductOpeningTheme selectedTheme = ProductOpeningThemeService.DefaultTheme;
     private ProductOpeningBatchOutcome currentBatchOutcome;
+    private OpeningPresentationReceipt savedOpening;
+    private OpeningHistoryData savedOpeningRecord;
+    private ProductDefinition savedOpeningProduct;
+    private int savedRevealCount;
+    private const string OpeningPresentationProgressKey = "gacha.opening.presentation";
     private CardTextureCache textureCache;
     private int revealIndex = -1;
     private int preparedProductCount = 1;
@@ -89,6 +104,7 @@ public sealed class GachaViewController : MonoBehaviour
     private string requestedHomeProductId;
     private bool prepareHomeProduct;
     private bool homeProductUnavailable;
+    private GachaPageState historyReturnPage;
 
     private VisualElement root;
     private VisualElement body;
@@ -111,6 +127,15 @@ public sealed class GachaViewController : MonoBehaviour
     private ScrollView summaryList;
     private VisualElement summaryArtwork;
     private VisualElement openingHistory;
+    private VisualElement openingHistoryPage;
+    private ListView openingHistoryList;
+    private Label openingHistoryEmpty;
+    private ScrollView openingRecoveryPage;
+    private Image openingRecoveryArtwork;
+    private Label openingRecoveryTitle;
+    private Label openingRecoveryBody;
+    private Label openingRecoveryProduct;
+    private Label openingRecoveryProgress;
     private Label title;
     private Label subtitle;
     private Label status;
@@ -146,6 +171,11 @@ public sealed class GachaViewController : MonoBehaviour
     private MobileActionControl backToProductsAction;
     private MobileActionControl openAgainAction;
     private MobileActionControl summaryCollectionAction;
+    private MobileActionControl productOpeningHistoryAction;
+    private MobileActionControl summaryOpeningHistoryAction;
+    private MobileActionControl recoveryContinueAction;
+    private MobileActionControl recoveryResultsAction;
+    private MobileActionControl recoveryHistoryAction;
     private MobileActionControl errorRetryAction;
     private MobileActionControl errorManageAction;
     private MobileActionControl errorHomeAction;
@@ -193,8 +223,14 @@ public sealed class GachaViewController : MonoBehaviour
     public int RevealParticleCount => revealParticles?.ActiveParticleCount ?? 0;
     public bool ArePackParticlesRunning => packParticles?.IsRunning ?? false;
     public bool AreRevealParticlesRunning => revealParticles?.IsRunning ?? false;
-    public int LastOpenedCardCount => currentBatchOutcome?.Draws.Sum(draw => draw.Printings.Count) ?? 0;
-    public int LastOpenedProductCount => currentBatchOutcome?.Draws.Count ?? 0;
+    public int LastOpenedCardCount => currentBatchOutcome?.Draws.Sum(draw => draw.Printings.Count) ??
+                                      savedOpeningRecord?.CardCount ?? 0;
+    public int LastOpenedProductCount => currentBatchOutcome?.Draws.Count ?? savedOpeningRecord?.ProductCount ?? 0;
+    private bool HasCommittedPresentation => currentBatchOutcome != null || savedOpening != null;
+    private int ActiveNewPrintingCount => currentBatchOutcome?.Inventory.NewPrintingCount ??
+                                          savedOpeningRecord?.NewPrintingCount ?? 0;
+    private int ActiveProductOrdinal => currentBatchOutcome?.Inventory.ProductsOpened ??
+                                       savedOpening?.Packs[savedOpening.Packs.Count - 1].Ordinal ?? 0;
     public int PreparedProductCount => preparedProductCount;
     public int RecentHistoryCount => openingService?.GetOpeningHistory(10).Count ?? 0;
     public int RevealedCount => revealIndex + 1;
@@ -256,6 +292,7 @@ public sealed class GachaViewController : MonoBehaviour
         ClearSummaryArtwork();
         if (productList != null)
             productList.selectionChanged -= OnProductSelectionChanged;
+        openingHistoryList?.Query<VisualElement>(className: "gacha-history-card").ForEach(ReleaseHistoryRow);
         DisposeRuleSourceActions();
         confirmationPresenter?.Dispose();
         confirmationPresenter = null;
@@ -277,6 +314,11 @@ public sealed class GachaViewController : MonoBehaviour
         DisposeAction(ref backToProductsAction);
         DisposeAction(ref openAgainAction);
         DisposeAction(ref summaryCollectionAction);
+        DisposeAction(ref productOpeningHistoryAction);
+        DisposeAction(ref summaryOpeningHistoryAction);
+        DisposeAction(ref recoveryContinueAction);
+        DisposeAction(ref recoveryResultsAction);
+        DisposeAction(ref recoveryHistoryAction);
         DisposeAction(ref errorRetryAction);
         DisposeAction(ref errorManageAction);
         DisposeAction(ref errorHomeAction);
@@ -445,7 +487,8 @@ public sealed class GachaViewController : MonoBehaviour
             RebuildProducts();
             ShowSelectionPage();
             RefreshLocalizedChrome();
-            ApplyHomeProductRequest();
+            if (!TryShowOpeningRecovery())
+                ApplyHomeProductRequest();
             if (!contentLanguageSubscribed)
             {
                 ApplicationServices.Languages.ContentLanguageChanged += OnContentLanguageChanged;
@@ -697,7 +740,7 @@ public sealed class GachaViewController : MonoBehaviour
 
     public bool RevealNextCard()
     {
-        if (pageState != GachaPageState.Revealing || currentBatchOutcome == null ||
+        if (pageState != GachaPageState.Revealing || !HasCommittedPresentation ||
             packAnimating || revealAnimating)
             return false;
         if (revealIndex >= revealEntries.Count - 1)
@@ -747,7 +790,7 @@ public sealed class GachaViewController : MonoBehaviour
 
     public bool RevealAllCards()
     {
-        if (pageState != GachaPageState.Revealing || currentBatchOutcome == null ||
+        if (pageState != GachaPageState.Revealing || !HasCommittedPresentation ||
             packAnimating || revealEntries.Count == 0 || IsSummaryVisible)
             return false;
 
@@ -778,6 +821,13 @@ public sealed class GachaViewController : MonoBehaviour
             // Inventory was committed before presentation. Back skips to its receipt, never redraws.
             CompleteActiveAnimationsForPause();
             RevealAllCards();
+        }
+        else if (pageState == GachaPageState.History)
+            ReturnFromOpeningHistory();
+        else if (pageState == GachaPageState.Recovery)
+        {
+            ShowSelectionPage();
+            ApplyHomeProductRequest();
         }
         else if (pageState == GachaPageState.Prepared || pageState == GachaPageState.Summary ||
                  pageState == GachaPageState.CommittedFailure)
@@ -864,6 +914,17 @@ public sealed class GachaViewController : MonoBehaviour
         summaryList.contentViewport.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         summaryArtwork = Required<VisualElement>("summary-artwork");
         openingHistory = Required<VisualElement>("opening-history");
+        openingHistoryPage = Required<VisualElement>("gacha-opening-history-page");
+        openingHistoryList = Required<ListView>("gacha-opening-history-list");
+        openingHistoryEmpty = Required<Label>("gacha-opening-history-empty");
+        ConfigureOpeningHistoryList();
+        openingRecoveryPage = Required<ScrollView>("gacha-opening-recovery-page");
+        openingRecoveryArtwork = Required<Image>("gacha-recovery-artwork");
+        openingRecoveryArtwork.scaleMode = ScaleMode.ScaleToFit;
+        openingRecoveryTitle = Required<Label>("gacha-recovery-title");
+        openingRecoveryBody = Required<Label>("gacha-recovery-body");
+        openingRecoveryProduct = Required<Label>("gacha-recovery-product");
+        openingRecoveryProgress = Required<Label>("gacha-recovery-progress");
         title = mobileTopBar.Title;
         subtitle = mobileTopBar.Subtitle;
         status = Required<Label>("gacha-status");
@@ -907,6 +968,244 @@ public sealed class GachaViewController : MonoBehaviour
         productList.selectionChanged += OnProductSelectionChanged;
     }
 
+    private void ConfigureOpeningHistoryList()
+    {
+        openingHistoryList.fixedItemHeight = 124f;
+        openingHistoryList.makeItem = () =>
+        {
+            var card = new VisualElement();
+            card.AddToClassList("gacha-history-card");
+            var artwork = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            artwork.AddToClassList("gacha-history-card__art");
+            var copy = new VisualElement();
+            copy.AddToClassList("gacha-summary-row__copy");
+            var product = new Label();
+            product.AddToClassList("gacha-summary-row__name");
+            var details = new Label();
+            details.AddToClassList("gacha-summary-row__metadata");
+            copy.Add(product);
+            copy.Add(details);
+            card.Add(artwork);
+            card.Add(copy);
+            card.userData = new OpeningHistoryRow { Artwork = artwork, Product = product, Details = details };
+            MobileTypography.Bind(card, MobileTypographyProfiles.Gacha);
+            return card;
+        };
+        openingHistoryList.bindItem = BindOpeningHistoryRow;
+        openingHistoryList.unbindItem = (element, _) => ReleaseHistoryRow(element);
+        openingHistoryList.destroyItem = ReleaseHistoryRow;
+    }
+
+    private void BindOpeningHistoryRow(VisualElement card, int index)
+    {
+        ReleaseHistoryRow(card);
+        var entry = (ProductOpeningHistoryEntry)openingHistoryList.itemsSource[index];
+        var row = (OpeningHistoryRow)card.userData;
+        catalog.Products.TryGetValue(entry.ProductId, out ProductDefinition product);
+        row.Product.text = product != null ? DisplayName(product, entry.LanguageId) : entry.ProductId;
+        row.Details.text = CardUiText.Format("gacha.history.details",
+            entry.OpenedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
+            entry.ProductCount, entry.CardCount, entry.NewPrintingCount, CardUiText.LanguageName(entry.LanguageId));
+        if (product != null)
+        {
+            string path = ProductOpeningThemeService.Resolve(product).PackArtworkResourcePath;
+            if (!string.IsNullOrWhiteSpace(path))
+                row.Artwork.image = Resources.Load<Texture2D>(path);
+        }
+        row.Accessibility = MobileAccessibility.RegisterText(card, "opening-record/" + entry.TransactionId,
+            () => row.Product.text + ". " + row.Details.text);
+    }
+
+    private static void ReleaseHistoryRow(VisualElement card)
+    {
+        var row = (OpeningHistoryRow)card.userData;
+        row.Accessibility?.Dispose();
+        row.Accessibility = null;
+        row.Artwork.image = null;
+    }
+
+    private bool CanPresentSavedOpening => savedOpeningProduct != null &&
+        savedOpening.Packs.All(pack => pack.Cards.All(card => catalog.Printings.ContainsKey(card.PrintingId)));
+
+    private bool TryShowOpeningRecovery()
+    {
+        if (!openingJournalUsesPlayerInventory || Inventory.Instance == null)
+            return false;
+
+        OpeningPresentationReceipt pending = LocalSaveService.ReadOpeningPresentation();
+        OpeningHistoryData record = pending?.GetMatchingOpening(Inventory.Instance.Data);
+        if (record == null)
+            return false;
+        string[] progress = PlayerPrefs.GetString(OpeningPresentationProgressKey, string.Empty).Split(':');
+        if (progress.Length == 3 && progress[0] == pending.TransactionId &&
+            int.TryParse(progress[1], NumberStyles.None, CultureInfo.InvariantCulture, out int seen))
+        {
+            if (progress[2] == "complete" && seen == record.CardCount)
+                return false;
+            savedRevealCount = Mathf.Clamp(seen, 0, record.CardCount);
+        }
+
+        savedOpening = pending;
+        savedOpeningRecord = record;
+        catalog.Products.TryGetValue(record.ProductId, out savedOpeningProduct);
+        if (savedOpeningProduct != null)
+        {
+            string path = ProductOpeningThemeService.Resolve(savedOpeningProduct).PackArtworkResourcePath;
+            if (!string.IsNullOrWhiteSpace(path))
+                openingRecoveryArtwork.image = Resources.Load<Texture2D>(path);
+        }
+        if (openingRecoveryArtwork.image == null)
+            openingRecoveryArtwork.image = Resources.Load<Texture2D>("Gacha/Themes/gallery-pack");
+        pageState = GachaPageState.Recovery;
+        selectionPage.style.display = DisplayStyle.None;
+        openingRecoveryPage.style.display = DisplayStyle.Flex;
+        ApplyOpeningHeader();
+        ApplyRecoveryText();
+        ApplyActionAvailability();
+        return true;
+    }
+
+    private void ApplyRecoveryText()
+    {
+        openingRecoveryTitle.text = CardUiText.Get("gacha.recovery.saved");
+        openingRecoveryBody.text = CardUiText.Get(CanPresentSavedOpening ?
+            "gacha.recovery.body" : "gacha.recovery.missing");
+        openingRecoveryProduct.text = savedOpeningProduct != null
+            ? DisplayName(savedOpeningProduct, savedOpeningRecord.LanguageId)
+            : savedOpeningRecord.ProductId;
+        openingRecoveryProgress.text = CardUiText.Format("gacha.recovery.progress",
+            savedRevealCount, savedOpeningRecord.CardCount);
+        recoveryContinueAction.SetLabel(CardUiText.Get("gacha.recovery.continue"));
+        recoveryResultsAction.SetLabel(CardUiText.Get("gacha.action.view_results"));
+        recoveryHistoryAction.SetLabel(CardUiText.Get("gacha.history.title"));
+    }
+
+    private void BeginSavedPresentation(bool showResults)
+    {
+        if (pageState != GachaPageState.Recovery || !CanPresentSavedOpening || navigationRequested)
+            return;
+
+        // Use the committed order and counts directly. The recovery route never invokes the draw service.
+        SelectProduct(savedOpeningProduct);
+        requestedHomeProductId = null;
+        prepareHomeProduct = false;
+        frozenContentLanguageId = savedOpeningRecord.LanguageId;
+        preparedProductCount = savedOpeningRecord.ProductCount;
+        revealEntries.Clear();
+        for (int index = 0; index < savedOpening.Packs.Count; index++)
+        {
+            foreach (OpeningPresentationCard card in savedOpening.Packs[index].Cards)
+            {
+                revealEntries.Add(new RevealEntry
+                {
+                    Printing = catalog.Printings[card.PrintingId],
+                    Award = new InventoryAward(card.PrintingId, card.PreviousCount, card.PreviousCount + 1),
+                    ProductIndex = index
+                });
+            }
+        }
+        openingRecoveryPage.style.display = DisplayStyle.None;
+        openingPage.style.display = DisplayStyle.Flex;
+        BeginRevealStage();
+        ApplyOpeningHeader();
+        if (showResults)
+        {
+            RevealAllCards();
+            return;
+        }
+        if (savedRevealCount == 0)
+            return;
+
+        revealIndex = savedRevealCount - 1;
+        revealCard.RemoveFromClassList("is-face-down");
+        revealCard.style.opacity = 1f;
+        revealCard.style.scale = new Scale(Vector3.one);
+        revealImage.Bind(revealEntries[revealIndex].Printing);
+        revealNewBadge.EnableInClassList("is-new", revealEntries[revealIndex].Award.IsNew);
+        ApplyRevealText();
+        ApplyActionAvailability();
+    }
+
+    private void RememberOpeningProgress(bool complete)
+    {
+        string transaction = currentBatchOutcome?.Inventory.TransactionId ?? savedOpening?.TransactionId;
+        if (!openingJournalUsesPlayerInventory || string.IsNullOrEmpty(transaction))
+            return;
+        string state = transaction + ":" + (revealIndex + 1).ToString(CultureInfo.InvariantCulture)
+                       + ":" + (complete ? "complete" : "reveal");
+        if (PlayerPrefs.GetString(OpeningPresentationProgressKey, string.Empty) == state)
+            return;
+        try
+        {
+            PlayerPrefs.SetString(OpeningPresentationProgressKey, state);
+            PlayerPrefs.Save();
+        }
+        catch (PlayerPrefsException exception)
+        {
+            Debug.LogWarning("Could not remember opening presentation progress: " + exception.GetType().Name);
+        }
+    }
+
+    private void OpenOpeningHistory()
+    {
+        if (!IsReady || navigationRequested || openingService == null ||
+            (pageState != GachaPageState.Summary && pageState != GachaPageState.Selection &&
+             pageState != GachaPageState.Recovery))
+            return;
+
+        List<ProductOpeningHistoryEntry> history;
+        try
+        {
+            history = openingService.GetOpeningHistory(250).ToList();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Could not read opening history: " + exception.GetType().Name);
+            SetStatus(CardUiText.Get("common.navigation.failed"), true);
+            return;
+        }
+        historyReturnPage = pageState;
+        pageState = GachaPageState.History;
+        SetStatus(string.Empty, false);
+        openingPage.style.display = DisplayStyle.None;
+        selectionPage.style.display = DisplayStyle.None;
+        summaryStage.style.display = DisplayStyle.None;
+        openingRecoveryPage.style.display = DisplayStyle.None;
+        openingHistoryPage.style.display = DisplayStyle.Flex;
+        openingHistoryEmpty.text = CardUiText.Get("gacha.history.empty");
+        openingHistoryList.itemsSource = history;
+        openingHistoryList.style.display = history.Count == 0 ? DisplayStyle.None : DisplayStyle.Flex;
+        openingHistoryEmpty.style.display = history.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        if (history.Count != 0)
+            openingHistoryList.ScrollToItem(0);
+        ApplyOpeningHeader();
+        ApplyActionAvailability();
+        root.schedule.Execute(() => MobileAccessibility.RequestFocus("gacha/title"));
+    }
+
+    private void ReturnFromOpeningHistory()
+    {
+        openingHistoryPage.style.display = DisplayStyle.None;
+        openingHistoryList.itemsSource = null;
+        pageState = historyReturnPage;
+        bool fromResults = pageState == GachaPageState.Summary;
+        bool fromRecovery = pageState == GachaPageState.Recovery;
+        selectionPage.style.display = fromResults || fromRecovery ? DisplayStyle.None : DisplayStyle.Flex;
+        openingRecoveryPage.style.display = fromRecovery ? DisplayStyle.Flex : DisplayStyle.None;
+        openingPage.style.display = fromResults ? DisplayStyle.Flex : DisplayStyle.None;
+        if (fromResults)
+        {
+            ApplySummaryText();
+            summaryStage.style.display = DisplayStyle.Flex;
+            ScheduleSummaryThumbnails();
+        }
+        ApplyOpeningHeader();
+        ApplyActionAvailability();
+        string target = fromResults ? "gacha/summary-opening-history" :
+            fromRecovery ? "gacha/recovery-history" : "gacha/product-opening-history";
+        root.schedule.Execute(() => MobileAccessibility.RequestFocus(target));
+    }
+
     private void ConfigureAccessibility()
     {
         accessibility = new MobileAccessibilityPageBindings(root, "gacha");
@@ -929,6 +1228,7 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility.Text("odds", oddsHeading, true);
         accessibility.Action("prepare", prepareAction);
         accessibility.Action("prepare-ten", prepareTenAction);
+        accessibility.Action("product-opening-history", productOpeningHistoryAction);
         accessibility.Action("back-to-products", backToProductsAction);
         accessibility.Text("pack-title", packTitle, true);
         accessibility.Text("pack-hint", packHint);
@@ -944,6 +1244,16 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility.ScrollPosition("summary-position", summaryList, () => summaryTitle.text);
         accessibility.Action("summary-collection", summaryCollectionAction);
         accessibility.Action("open-again", openAgainAction);
+        accessibility.Action("summary-opening-history", summaryOpeningHistoryAction);
+        accessibility.Text("history-empty", openingHistoryEmpty);
+        accessibility.ListPosition("history-position", openingHistoryList, () => title.text);
+        accessibility.Text("recovery-title", openingRecoveryTitle, true);
+        accessibility.Text("recovery-body", openingRecoveryBody);
+        accessibility.Text("recovery-product", openingRecoveryProduct);
+        accessibility.Text("recovery-progress", openingRecoveryProgress);
+        accessibility.Action("recovery-continue", recoveryContinueAction);
+        accessibility.Action("recovery-results", recoveryResultsAction);
+        accessibility.Action("recovery-history", recoveryHistoryAction);
         accessibility.Navigation(primaryNavigation);
         accessibility.Confirmation("confirmation", confirmationPresenter);
     }
@@ -990,6 +1300,16 @@ public sealed class GachaViewController : MonoBehaviour
         summaryCollectionAction = new MobileActionControl(
             Required<VisualElement>("summary-collection-button"),
             () => NavigatePrimary(MobileDestination.Collection));
+        productOpeningHistoryAction = new MobileActionControl(
+            Required<VisualElement>("product-opening-history-button"), OpenOpeningHistory);
+        summaryOpeningHistoryAction = new MobileActionControl(
+            Required<VisualElement>("summary-opening-history-button"), OpenOpeningHistory);
+        recoveryContinueAction = new MobileActionControl(
+            Required<VisualElement>("gacha-recovery-continue"), () => BeginSavedPresentation(false));
+        recoveryResultsAction = new MobileActionControl(
+            Required<VisualElement>("gacha-recovery-results"), () => BeginSavedPresentation(true));
+        recoveryHistoryAction = new MobileActionControl(
+            Required<VisualElement>("gacha-recovery-history"), OpenOpeningHistory);
     }
 
     private void TearFromAccessibleAction()
@@ -1354,7 +1674,8 @@ public sealed class GachaViewController : MonoBehaviour
         summaryStage.style.display = DisplayStyle.Flex;
         ScheduleSummaryThumbnails();
         ApplyActionAvailability();
-        if (currentBatchOutcome.Inventory.NewPrintingCount > 0)
+        RememberOpeningProgress(true);
+        if (ActiveNewPrintingCount > 0)
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
         else
             UIFeedbackService.Play(FeedbackCue.Confirm);
@@ -1493,10 +1814,18 @@ public sealed class GachaViewController : MonoBehaviour
         packAnimating = false;
         revealAnimating = false;
         currentBatchOutcome = null;
+        savedOpening = null;
+        savedOpeningRecord = null;
+        savedOpeningProduct = null;
+        savedRevealCount = 0;
         revealEntries.Clear();
         revealIndex = -1;
         currentRevealHighlighted = false;
         pageState = GachaPageState.Selection;
+        openingHistoryPage.style.display = DisplayStyle.None;
+        openingHistoryList.itemsSource = null;
+        openingRecoveryPage.style.display = DisplayStyle.None;
+        openingRecoveryArtwork.image = null;
         openingPage.style.display = DisplayStyle.None;
         selectionPage.style.display = DisplayStyle.Flex;
         packStage.style.display = DisplayStyle.None;
@@ -1513,6 +1842,7 @@ public sealed class GachaViewController : MonoBehaviour
             revealAura.style.scale = new Scale(Vector3.one);
         }
         frozenContentLanguageId = null;
+        ApplyOpeningHeader();
         if (pendingContentLanguageRefresh && IsReady && catalog != null)
         {
             pendingContentLanguageRefresh = false;
@@ -1589,6 +1919,7 @@ public sealed class GachaViewController : MonoBehaviour
             revealAura.style.opacity = highlighted ? 0.42f : 0f;
             revealAura.style.scale = new Scale(Vector3.one);
             revealAnimating = false;
+            RememberOpeningProgress(false);
             ApplyActionAvailability();
             return;
         }
@@ -1628,6 +1959,7 @@ public sealed class GachaViewController : MonoBehaviour
             revealAnimating = false;
             revealAura.style.opacity = highlighted ? 0.42f : 0f;
             revealAura.style.scale = new Scale(Vector3.one);
+            RememberOpeningProgress(false);
             ApplyActionAvailability();
         }).Every(16);
     }
@@ -1648,8 +1980,7 @@ public sealed class GachaViewController : MonoBehaviour
         if (root == null)
             return;
         root.EnableInClassList("reduce-motion", UIFeedbackService.ReduceMotion);
-        title.text = CardUiText.Get("gacha.title");
-        subtitle.text = CardUiText.Get("gacha.subtitle");
+        ApplyOpeningHeader();
         menuAction?.SetLabel(CardUiText.Get("common.action.back"));
         manageContentAction?.SetLabel(CardUiText.Get("common.action.manage_content"));
         errorPresenter?.RefreshLanguage();
@@ -1661,6 +1992,15 @@ public sealed class GachaViewController : MonoBehaviour
         revealAllAction?.SetLabel(CardUiText.Get("gacha.action.reveal_all"));
         backToProductsAction?.SetLabel(CardUiText.Get("gacha.action.all_products"));
         summaryCollectionAction?.SetLabel(CardUiText.Get("home.collection.title"));
+        productOpeningHistoryAction?.SetLabel(CardUiText.Get("gacha.history.title"));
+        summaryOpeningHistoryAction?.SetLabel(CardUiText.Get("gacha.history.title"));
+        if (pageState == GachaPageState.History)
+        {
+            openingHistoryEmpty.text = CardUiText.Get("gacha.history.empty");
+            openingHistoryList.RefreshItems();
+        }
+        if (pageState == GachaPageState.Recovery)
+            ApplyRecoveryText();
         primaryNavigation?.RefreshText();
         RefreshOddsHeading();
         if (selectedProduct != null)
@@ -1684,7 +2024,7 @@ public sealed class GachaViewController : MonoBehaviour
         }
         else if (IsReady && products.Count == 0)
             SetStatus(CardUiText.Get("gacha.status.no_products"), true);
-        if (currentBatchOutcome != null)
+        if (HasCommittedPresentation)
             ApplyRevealText();
         if (IsSummaryVisible)
         {
@@ -1733,6 +2073,15 @@ public sealed class GachaViewController : MonoBehaviour
         ApplyActionAvailability();
     }
 
+    private void ApplyOpeningHeader()
+    {
+        bool historyOpen = pageState == GachaPageState.History;
+        bool recoveryOpen = pageState == GachaPageState.Recovery;
+        title.text = CardUiText.Get(historyOpen ? "gacha.history.title" :
+            recoveryOpen ? "gacha.recovery.title" : "gacha.title");
+        subtitle.text = historyOpen || recoveryOpen ? string.Empty : CardUiText.Get("gacha.subtitle");
+    }
+
     private void OpenContentManagement()
     {
         NavigatePrimary(MobileDestination.Content);
@@ -1775,7 +2124,9 @@ public sealed class GachaViewController : MonoBehaviour
         confirmationPresenter?.Hide();
         if (pageState == GachaPageState.Opening ||
             pageState == GachaPageState.Revealing ||
-            pageState == GachaPageState.Summary)
+            pageState == GachaPageState.Summary ||
+            pageState == GachaPageState.Recovery ||
+            pageState == GachaPageState.History)
         {
             pendingContentLanguageRefresh = true;
             return;
@@ -1945,6 +2296,13 @@ public sealed class GachaViewController : MonoBehaviour
                           pageState == GachaPageState.Summary));
         openAgainAction?.SetEnabled(available && pageState == GachaPageState.Summary);
         summaryCollectionAction?.SetEnabled(available && pageState == GachaPageState.Summary);
+        productOpeningHistoryAction?.SetEnabled(available && IsReady && pageState == GachaPageState.Selection);
+        summaryOpeningHistoryAction?.SetEnabled(available && pageState == GachaPageState.Summary);
+        bool recoveryOpen = available && pageState == GachaPageState.Recovery;
+        bool canContinue = recoveryOpen && CanPresentSavedOpening;
+        recoveryContinueAction?.SetEnabled(canContinue);
+        recoveryResultsAction?.SetEnabled(canContinue);
+        recoveryHistoryAction?.SetEnabled(recoveryOpen);
     }
 
     private void CompleteActiveAnimationsForPause()
@@ -2076,7 +2434,7 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void ApplySummaryText()
     {
-        if (currentBatchOutcome == null)
+        if (!HasCommittedPresentation)
             return;
         openAgainAction.SetLabel(CardUiText.Get(preparedProductCount == 1
             ? "gacha.action.open_another"
@@ -2088,13 +2446,13 @@ public sealed class GachaViewController : MonoBehaviour
             ? CardUiText.Format(
                 "gacha.summary.metadata",
                 revealEntries.Count,
-                currentBatchOutcome.Inventory.NewPrintingCount,
-                currentBatchOutcome.Inventory.ProductsOpened)
+                ActiveNewPrintingCount,
+                ActiveProductOrdinal)
             : CardUiText.Format(
                 "gacha.summary.batch_metadata",
                 preparedProductCount,
                 revealEntries.Count,
-                currentBatchOutcome.Inventory.NewPrintingCount,
-                currentBatchOutcome.Inventory.ProductsOpened);
+                ActiveNewPrintingCount,
+                ActiveProductOrdinal);
     }
 }

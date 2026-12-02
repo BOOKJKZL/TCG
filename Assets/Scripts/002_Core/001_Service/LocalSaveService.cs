@@ -29,18 +29,21 @@ public sealed class LocalSaveLoadResult
         InventoryData data,
         LocalSaveLoadStatus status,
         string diagnosticCode,
-        long revision)
+        long revision,
+        OpeningPresentationReceipt openingPresentation = null)
     {
         Data = data ?? new InventoryData();
         Status = status;
         DiagnosticCode = diagnosticCode ?? "SAVE_UNKNOWN";
         Revision = revision;
+        OpeningPresentation = openingPresentation;
     }
 
     public InventoryData Data { get; }
     public LocalSaveLoadStatus Status { get; }
     public string DiagnosticCode { get; }
     public long Revision { get; }
+    internal OpeningPresentationReceipt OpeningPresentation { get; }
     public bool CanSave => Status != LocalSaveLoadStatus.Unrecoverable;
 }
 
@@ -59,6 +62,64 @@ public sealed class LocalSaveException : Exception
     }
 
     public string DiagnosticCode { get; }
+}
+
+public sealed class OpeningPresentationReceipt
+{
+    [JsonProperty]
+    public string TransactionId { get; internal set; }
+    [JsonProperty]
+    public IReadOnlyList<OpeningPresentationPack> Packs { get; internal set; }
+
+    public OpeningHistoryData GetMatchingOpening(InventoryData data)
+    {
+        if (data.OpeningHistory.Count == 0 || Packs == null)
+            return null;
+        OpeningHistoryData opening = data.OpeningHistory[data.OpeningHistory.Count - 1];
+        if (!string.Equals(TransactionId, opening.TransactionId, StringComparison.Ordinal) ||
+            Packs.Count != opening.ProductCount || Packs.Count == 0 ||
+            !data.PacksOpened.TryGetValue(opening.ProductId, out int ordinal))
+            return null;
+
+        int cards = 0;
+        int newCards = 0;
+        var previousAwards = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int index = 0; index < Packs.Count; index++)
+        {
+            OpeningPresentationPack pack = Packs[index];
+            if (pack?.Cards == null || pack.Cards.Count == 0 || pack.Ordinal != ordinal - Packs.Count + index + 1)
+                return null;
+            foreach (OpeningPresentationCard card in pack.Cards)
+            {
+                if (card == null || string.IsNullOrWhiteSpace(card.PrintingId) || card.PreviousCount < 0 ||
+                    !data.Cards.TryGetValue(card.PrintingId, out int owned) || card.PreviousCount >= owned ||
+                    (previousAwards.TryGetValue(card.PrintingId, out int previous) && card.PreviousCount != previous + 1))
+                    return null;
+                previousAwards[card.PrintingId] = card.PreviousCount;
+                if (card.PreviousCount == 0)
+                    newCards++;
+                cards++;
+            }
+        }
+
+        return cards == opening.CardCount && newCards == opening.NewPrintingCount ? opening : null;
+    }
+}
+
+public sealed class OpeningPresentationPack
+{
+    [JsonProperty]
+    public int Ordinal { get; internal set; }
+    [JsonProperty]
+    public IReadOnlyList<OpeningPresentationCard> Cards { get; internal set; }
+}
+
+public sealed class OpeningPresentationCard
+{
+    [JsonProperty]
+    public string PrintingId { get; internal set; }
+    [JsonProperty]
+    public int PreviousCount { get; internal set; }
 }
 
 public static class LocalSaveService
@@ -95,7 +156,9 @@ public static class LocalSaveService
         }
     }
 
-    public static void Commit(InventoryData data)
+    public static void Commit(InventoryData data) => Commit(data, null);
+
+    internal static void Commit(InventoryData data, OpeningPresentationReceipt openingPresentation)
     {
         if (!automaticSaveEnabled)
         {
@@ -106,7 +169,7 @@ public static class LocalSaveService
 
         try
         {
-            SaveToPath(DefaultPath(), data);
+            SaveToPath(DefaultPath(), data, null, false, openingPresentation);
         }
         catch (Exception exception)
         {
@@ -124,6 +187,9 @@ public static class LocalSaveService
     {
         return LoadDetailed().Data;
     }
+
+    public static OpeningPresentationReceipt ReadOpeningPresentation() =>
+        LoadFromPath(DefaultPath()).OpeningPresentation;
 
     public static LocalSaveLoadResult LoadDetailed()
     {
@@ -163,7 +229,8 @@ public static class LocalSaveService
                 active.Data,
                 active.RequiresMigration ? LocalSaveLoadStatus.Migrated : LocalSaveLoadStatus.Loaded,
                 active.RequiresMigration ? "SAVE_MIGRATION_REQUIRED" : "SAVE_LOADED",
-                active.Revision);
+                active.Revision,
+                active.OpeningPresentation);
         }
         catch (LocalSaveException activeException)
         {
@@ -183,7 +250,8 @@ public static class LocalSaveService
                     backup.Data,
                     LocalSaveLoadStatus.RecoveredFromBackup,
                     "SAVE_BACKUP_RESTORED",
-                    backup.Revision);
+                    backup.Revision,
+                    backup.OpeningPresentation);
             }
             catch (Exception)
             {
@@ -216,7 +284,8 @@ public static class LocalSaveService
     }
 
     private static long SaveToPath(
-        string path, InventoryData data, Action<LocalSaveWriteStage> afterStage, bool explicitRecovery)
+        string path, InventoryData data, Action<LocalSaveWriteStage> afterStage, bool explicitRecovery,
+        OpeningPresentationReceipt openingPresentation = null)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
         ValidatePath(path);
@@ -238,6 +307,7 @@ public static class LocalSaveService
         InventorySnapshotValidator.Validate(snapshot);
         string payloadJson = JsonConvert.SerializeObject(snapshot, Formatting.None);
         byte[] payloadBytes = Encoding.UTF8.GetBytes(payloadJson);
+        OpeningPresentationReceipt pending = explicitRecovery ? null : openingPresentation ?? existing.OpeningPresentation;
         var envelope = new LocalSaveEnvelope
         {
             SaveSchemaVersion = SaveSchemaVersion,
@@ -249,6 +319,7 @@ public static class LocalSaveService
             PayloadVersion = snapshot.Version,
             PayloadSha256 = Sha256(payloadBytes),
             PayloadJson = payloadJson,
+            OpeningPresentation = pending?.GetMatchingOpening(data) == null ? null : WriteOpeningPresentation(pending),
             // Keep a top-level v4 mirror so the previous application version can
             // still deserialize save.json during an application rollback.
             Version = snapshot.Version,
@@ -263,6 +334,11 @@ public static class LocalSaveService
             LastModifiedUtcTicks = snapshot.LastModifiedUtcTicks
         };
         string envelopeJson = JsonConvert.SerializeObject(envelope, Formatting.Indented);
+        if (envelope.OpeningPresentation != null && Encoding.UTF8.GetByteCount(envelopeJson) > MaximumSaveBytes)
+        {
+            envelope.OpeningPresentation = null;
+            envelopeJson = JsonConvert.SerializeObject(envelope, Formatting.Indented);
+        }
         if (Encoding.UTF8.GetByteCount(envelopeJson) > MaximumSaveBytes)
         {
             throw new LocalSaveException(
@@ -462,11 +538,44 @@ public static class LocalSaveService
         {
             int sourceVersion = snapshot.Version;
             InventoryData data = InventoryData.FromSnapshot(snapshot);
-            return new ParsedSave(data, envelope.Revision, sourceVersion != InventorySnapshotMigrator.CurrentVersion);
+            return new ParsedSave(data, envelope.Revision, sourceVersion != InventorySnapshotMigrator.CurrentVersion,
+                ReadOpeningPresentation(envelope.OpeningPresentation, data));
         }
         catch (Exception exception)
         {
             throw new LocalSaveException("SAVE_PAYLOAD_UNSUPPORTED", "The local save payload cannot be migrated.", exception);
+        }
+    }
+
+    private static JObject WriteOpeningPresentation(OpeningPresentationReceipt receipt)
+    {
+        string json = JsonConvert.SerializeObject(receipt, Formatting.None);
+        return new JObject
+        {
+            ["Version"] = 1,
+            ["Payload"] = json,
+            ["Sha256"] = Sha256(Encoding.UTF8.GetBytes(json))
+        };
+    }
+
+    private static OpeningPresentationReceipt ReadOpeningPresentation(JToken value, InventoryData data)
+    {
+        if (!(value is JObject block) || block["Version"]?.Type != JTokenType.Integer ||
+            block["Version"].ToString(Formatting.None) != "1" ||
+            block["Payload"]?.Type != JTokenType.String || block["Sha256"]?.Type != JTokenType.String)
+            return null;
+
+        string json = block.Value<string>("Payload");
+        if (!FixedTimeEquals(block.Value<string>("Sha256"), Sha256(Encoding.UTF8.GetBytes(json))))
+            return null;
+        try
+        {
+            var receipt = JsonConvert.DeserializeObject<OpeningPresentationReceipt>(json);
+            return receipt?.GetMatchingOpening(data) != null ? receipt : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -575,6 +684,8 @@ public static class LocalSaveService
         public int PayloadVersion;
         public string PayloadSha256;
         public string PayloadJson;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public JToken OpeningPresentation;
         public int Version;
         public List<InventoryEntry> Cards;
         public List<InventoryEntry> PacksOpened;
@@ -595,15 +706,18 @@ public static class LocalSaveService
 
     private sealed class ParsedSave
     {
-        public ParsedSave(InventoryData data, long revision, bool requiresMigration)
+        public ParsedSave(InventoryData data, long revision, bool requiresMigration,
+            OpeningPresentationReceipt openingPresentation = null)
         {
             Data = data;
             Revision = revision;
             RequiresMigration = requiresMigration;
+            OpeningPresentation = openingPresentation;
         }
 
         public InventoryData Data { get; }
         public long Revision { get; }
         public bool RequiresMigration { get; }
+        public OpeningPresentationReceipt OpeningPresentation { get; }
     }
 }

@@ -46,6 +46,9 @@
                             </ui:VisualElement>
                             <ui:Label name="opening-statistics" class="gacha-opening-statistics" />
                             <ui:VisualElement name="opening-history" class="gacha-opening-history" />
+                            <ui:VisualElement name="product-opening-history-button" class="gacha-button gacha-button--quiet">
+                                <ui:Label class="gacha-button__label" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:ScrollView>
@@ -103,9 +106,34 @@
                         <ui:VisualElement name="open-again-button" class="gacha-button gacha-button--quiet">
                             <ui:Label class="gacha-button__label" />
                         </ui:VisualElement>
+                        <ui:VisualElement name="summary-opening-history-button" class="gacha-button gacha-button--quiet">
+                            <ui:Label class="gacha-button__label" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
+            <ui:VisualElement name="gacha-opening-history-page" class="gacha-page gacha-opening-history-page is-hidden">
+                <ui:Label name="gacha-opening-history-empty" class="gacha-stage__hint" />
+                <ui:ListView name="gacha-opening-history-list" class="gacha-opening-history-list" virtualization-method="DynamicHeight" selection-type="None" />
+            </ui:VisualElement>
+            <ui:ScrollView name="gacha-opening-recovery-page" class="gacha-page gacha-opening-recovery-page is-hidden" mode="Vertical">
+                <ui:Image name="gacha-recovery-artwork" class="gacha-opening-recovery__artwork" picking-mode="Ignore" />
+                <ui:Label name="gacha-recovery-title" class="gacha-stage__title" />
+                <ui:Label name="gacha-recovery-body" class="gacha-stage__hint" />
+                <ui:VisualElement class="gacha-opening-recovery__pack mobile-card">
+                    <ui:Label name="gacha-recovery-product" class="gacha-summary-row__name" />
+                    <ui:Label name="gacha-recovery-progress" class="gacha-summary-row__metadata" />
+                </ui:VisualElement>
+                <ui:VisualElement name="gacha-recovery-continue" class="gacha-button gacha-button--primary">
+                    <ui:Label class="gacha-button__label" />
+                </ui:VisualElement>
+                <ui:VisualElement name="gacha-recovery-results" class="gacha-button">
+                    <ui:Label class="gacha-button__label" />
+                </ui:VisualElement>
+                <ui:VisualElement name="gacha-recovery-history" class="gacha-button gacha-button--quiet">
+                    <ui:Label class="gacha-button__label" />
+                </ui:VisualElement>
+            </ui:ScrollView>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

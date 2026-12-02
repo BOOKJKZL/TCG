@@ -1459,6 +1459,38 @@ MonoBehaviour:
     m_Key: content.filter.hide
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445891
+    m_Key: gacha.history.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445892
+    m_Key: gacha.history.details
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445893
+    m_Key: gacha.recovery.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445894
+    m_Key: gacha.recovery.saved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445895
+    m_Key: gacha.recovery.body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445896
+    m_Key: gacha.recovery.missing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445897
+    m_Key: gacha.recovery.progress
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445898
+    m_Key: gacha.recovery.continue
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

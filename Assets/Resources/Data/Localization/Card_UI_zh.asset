@@ -1476,6 +1476,38 @@ MonoBehaviour:
     m_Localized: "收起筛选"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445891
+    m_Localized: "开包记录"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445892
+    m_Localized: "{0} · {1} 包 · {2} 张卡牌 · 新获 {3} 张 · {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445893
+    m_Localized: "继续上次开包"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445894
+    m_Localized: "卡牌已保存"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445895
+    m_Localized: "可以继续揭晓，也可以直接查看这次开包的全部卡牌。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445896
+    m_Localized: "这次开包已保存。重新安装卡片资料即可继续揭晓，也可以查看开包记录。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445897
+    m_Localized: "已揭晓 {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445898
+    m_Localized: "继续揭晓"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
