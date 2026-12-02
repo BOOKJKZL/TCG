@@ -1,4 +1,5 @@
 @import url("CoreNeutralTokens.uss");
+@import url("HomeShowcaseTokens.uss");
 
 .first-run-content {
     display: none;
@@ -10,15 +11,7 @@
     align-items: center;
     justify-content: center;
     padding: 30px;
-}
-
-.first-run-content__scrim {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    background-color: var(--ui-scrim);
+    background-color: var(--home-canvas);
 }
 
 .first-run-content__panel {
@@ -29,7 +22,7 @@
     padding: 34px;
     border-width: 2px;
     border-radius: 24px;
-    border-color: var(--ui-outline);
+    border-color: var(--home-card-border);
     background-color: var(--ui-surface);
 }
 
@@ -39,7 +32,7 @@
 
 .first-run-content__kicker,
 .first-run-content__label {
-    color: var(--ui-primary);
+    color: var(--home-accent-ink);
     font-size: 18px;
     -unity-font-style: bold;
     white-space: normal;
@@ -47,7 +40,7 @@
 
 .first-run-content__title {
     margin-top: 8px;
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 34px;
     -unity-font-style: bold;
     white-space: normal;
@@ -56,15 +49,34 @@
 .first-run-content__body,
 .first-run-content__detail {
     margin-top: 14px;
-    color: var(--ui-text-secondary);
+    color: var(--home-secondary);
     font-size: 19px;
     white-space: normal;
 }
 
 .first-run-content__detail--compact {
     margin-top: 6px;
-    color: var(--ui-text-secondary);
+    color: var(--home-secondary);
     font-size: 17px;
+}
+
+.first-run-content__catalog-summary {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 16px;
+    background-color: var(--home-canvas);
+}
+
+.first-run-content__catalog-status {
+    margin-top: 0;
+    color: var(--home-text);
+    font-size: 19px;
+    -unity-font-style: bold;
+    white-space: normal;
+}
+
+.first-run-content__catalog-status.is-unavailable {
+    color: var(--ui-warning);
 }
 
 .first-run-content__label {
@@ -85,8 +97,8 @@
     margin-bottom: 10px;
     border-radius: 14px;
     border-width: 1px;
-    border-color: var(--ui-outline);
-    background-color: var(--ui-raised);
+    border-color: var(--home-card-border);
+    background-color: var(--home-canvas);
     overflow: hidden;
 }
 
@@ -94,7 +106,7 @@
     flex-grow: 1;
     min-height: 50px;
     padding: 10px 14px;
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 18px;
     white-space: normal;
     -unity-text-align: middle-center;
@@ -103,8 +115,8 @@
 }
 
 .first-run-content__button-label.is-pressed {
-    color: var(--ui-primary);
-    background-color: var(--ui-primary-soft);
+    color: var(--home-accent-ink);
+    background-color: var(--home-selected);
 }
 
 .first-run-content__button-label.is-disabled {
@@ -112,19 +124,20 @@
 }
 
 .first-run-content__button:focus .first-run-content__button-label {
-    color: var(--ui-primary);
+    color: var(--home-accent-ink);
 }
 
 .first-run-content__button--primary {
-    background-color: var(--ui-primary);
+    background-color: var(--home-accent);
+    border-color: var(--home-accent);
 }
 
 .first-run-content__button--quiet {
-    background-color: var(--ui-raised);
+    background-color: var(--home-selected);
 }
 
 .first-run-content__button-label.is-selected {
-    border-color: var(--ui-primary);
+    border-color: var(--home-accent);
 }
 
 .first-run-content__button--primary .first-run-content__button-label {
@@ -134,12 +147,12 @@
 .first-run-content__button--primary .first-run-content__button-label.is-pressed,
 .first-run-content__button--primary .first-run-content__button-label.is-disabled,
 .first-run-content__button--primary:focus .first-run-content__button-label {
-    color: var(--ui-primary-soft);
-    background-color: var(--ui-primary);
+    color: var(--ui-on-primary);
+    background-color: var(--home-accent);
 }
 
 .first-run-content__button:focus .first-run-content__button-label {
-    border-color: var(--ui-primary);
+    border-color: var(--home-accent);
 }
 
 .first-run-content__button--primary:focus .first-run-content__button-label {
@@ -152,13 +165,13 @@
     padding: 18px;
     border-width: 2px;
     border-radius: 18px;
-    border-color: var(--ui-outline);
-    background-color: var(--ui-raised);
+    border-color: var(--home-card-border);
+    background-color: var(--home-canvas);
 }
 
 .first-run-content__recommendation-name {
     margin-top: 6px;
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 23px;
     -unity-font-style: bold;
     white-space: normal;

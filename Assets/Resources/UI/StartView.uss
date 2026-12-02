@@ -1,4 +1,9 @@
 @import url("CoreNeutralTokens.uss");
+@import url("HomeShowcaseTokens.uss");
+
+.mobile-page.collection-theme {
+    background-color: var(--home-canvas);
+}
 
 .start-scroll {
     flex-grow: 1;
@@ -19,23 +24,67 @@
     flex-shrink: 0;
     align-self: center;
     padding: 32px;
-    border-width: 1px;
-    border-radius: 24px;
-    border-color: var(--ui-outline);
-    background-color: var(--ui-surface);
 }
 
 .start-title {
-    color: var(--ui-text);
+    color: var(--home-text);
     font-size: 38px;
     -unity-font-style: bold;
+    -unity-text-align: middle-center;
     white-space: normal;
+}
+
+.start-hero {
+    position: relative;
+    flex-shrink: 0;
+    align-self: center;
+    width: 100%;
+    max-width: 420px;
+    height: 292px;
+    margin-top: 20px;
+}
+
+.start-hero__aura {
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    top: 6%;
+    bottom: 6%;
+    border-radius: 200px;
+    background-color: var(--home-aura-outer);
+}
+
+.start-hero__sleeve,
+.start-hero__art {
+    position: absolute;
+    border-radius: 12px;
+    width: 35%;
+    height: 74%;
+}
+
+.start-hero__sleeve {
+    top: 17%;
+    border-width: 2px;
+    border-color: var(--home-empty-border);
+    background-color: var(--home-empty-back);
+}
+
+.start-hero__sleeve--left { left: 16%; rotate: -13deg; }
+.start-hero__sleeve--right { right: 16%; rotate: 13deg; }
+
+.start-hero__art {
+    left: 32.5%;
+    top: 8%;
+    height: 84%;
+    background-image: url("../Gacha/Themes/gallery-pack.png");
+    -unity-background-scale-mode: scale-to-fit;
 }
 
 .start-body {
     margin-top: 18px;
-    color: var(--ui-text-secondary);
+    color: var(--home-secondary);
     font-size: 20px;
+    -unity-text-align: middle-center;
     white-space: normal;
 }
 
@@ -46,6 +95,9 @@
 .start-action-slot .mobile-action {
     width: 100%;
     min-height: 56px;
+    border-radius: 30px;
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
 }
 
 .start-status {
@@ -66,4 +118,9 @@
 
 .mobile-layout--compact .start-title {
     font-size: 30px;
+}
+
+.mobile-layout--compact .start-hero {
+    max-width: 320px;
+    height: 212px;
 }

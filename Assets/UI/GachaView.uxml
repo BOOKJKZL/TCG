@@ -1,6 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Styles.uss" />
-    <ui:VisualElement name="gacha-opening" class="gacha-opening-host">
+    <ui:VisualElement name="gacha-opening" class="gacha-opening-host collection-theme">
         <ui:VisualElement name="gacha-body" class="gacha-opening__body">
             <ui:Label name="gacha-status" class="gacha-opening__status is-hidden" />
             <ui:VisualElement name="gacha-error-panel" class="player-error-panel is-hidden">

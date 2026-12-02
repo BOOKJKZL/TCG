@@ -1,8 +1,10 @@
-.home-showcase {
+.home-showcase,
+.collection-theme {
     --home-canvas: #F2F7F8;
     --home-text: #34465C;
     --home-secondary: #536C7C;
     --home-accent: #087F87;
+    --home-accent-ink: #006D75;
     --home-selected: #DAF0EF;
     --home-aura-outer: #E4F0F5;
     --home-aura-inner: #EAF5F6;

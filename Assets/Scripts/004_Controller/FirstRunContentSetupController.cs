@@ -120,11 +120,11 @@ namespace Gacha.Presentation
             accessibility.Text("kicker", kicker);
             accessibility.Text("title", title, true);
             accessibility.Text("body", body);
+            accessibility.Text("catalog-status", catalogStatus);
+            accessibility.Text("storage", storage);
             accessibility.Text("ui-language", languageLabel);
             accessibility.Text("content-language", contentLanguageLabel);
             accessibility.Text("content-language-detail", contentLanguageDetail);
-            accessibility.Text("storage", storage);
-            accessibility.Text("catalog-status", catalogStatus);
             accessibility.Text("recommendation-label", recommendationLabel);
             accessibility.Text("recommendation-name", recommendationName);
             accessibility.Text("recommendation-detail", recommendationDetail);
@@ -199,7 +199,7 @@ namespace Gacha.Presentation
             storage.text = StorageText(zh, ja);
             manage.SetLabel(zh ? "进入内容库" : ja ? "コンテンツライブラリを開く" : "Open Content Library");
             retry.SetLabel(zh ? "刷新目录" : ja ? "カタログを更新" : "Refresh catalog");
-            later.SetLabel(zh ? "暂不设置" : ja ? "後で" : "Not now");
+            later.SetLabel(zh ? "先浏览首页" : ja ? "ホームを見る" : "Browse home");
             recommendationLabel.text = zh ? "首次卡包" : ja ? "最初のカードパック" : "FIRST PACK";
             recommended.SetLabel(zh ? "查看这个卡包" : ja ? "このパックを確認" : "Review this pack");
             foreach (string id in new[] { "en", "zh", "ja" })
@@ -366,6 +366,11 @@ namespace Gacha.Presentation
         {
             if (catalogStatus == null)
                 return;
+
+            bool unavailable = catalogStatusMode == CatalogStatusMode.Unavailable;
+            catalogStatus.EnableInClassList("is-unavailable", !navigationRequested && (unavailable || navigationFailed));
+            retry.Root.EnableInClassList("first-run-content__button--primary", unavailable);
+            manage.Root.EnableInClassList("first-run-content__button--primary", !unavailable && recommendation == null);
 
             if (navigationRequested || navigationFailed)
             {

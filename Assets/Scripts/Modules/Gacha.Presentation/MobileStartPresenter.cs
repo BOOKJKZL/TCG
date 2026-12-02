@@ -32,8 +32,11 @@ namespace Gacha.Presentation
             Document.rootVisualElement.Clear();
             Document.rootVisualElement.name = "mobile-start-document";
             Shell = new MobilePageShell("mobile-start-page");
+            Shell.Root.AddToClassList("collection-theme");
             Document.rootVisualElement.Add(Shell.Root);
             Content = (ScrollView)MobileGameDesignSystem.CloneTemplateRoot("UI/StartView", "start-scroll");
+            for (int index = 0; index < Content.styleSheets.count; index++)
+                Shell.Root.styleSheets.Add(Content.styleSheets[index]);
             // Bind our layout role to the public container, independently of the
             // extra scroll wrappers introduced by the Unity runtime version.
             Content.contentContainer.AddToClassList("start-scroll__content");

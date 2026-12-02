@@ -1,11 +1,14 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="FirstRunContentSetup.uss" />
-    <ui:VisualElement name="first-run-content" class="first-run-content safe-area-root">
-        <ui:VisualElement class="first-run-content__scrim" />
+    <ui:VisualElement name="first-run-content" class="first-run-content collection-theme safe-area-root">
         <ui:ScrollView name="setup-scroll" class="first-run-content__panel" mode="Vertical">
             <ui:Label name="setup-kicker" class="first-run-content__kicker" />
             <ui:Label name="setup-title" class="first-run-content__title" />
             <ui:Label name="setup-body" class="first-run-content__body" />
+            <ui:VisualElement class="first-run-content__catalog-summary">
+                <ui:Label name="setup-catalog" class="first-run-content__detail first-run-content__catalog-status" />
+                <ui:Label name="setup-storage" class="first-run-content__detail first-run-content__detail--compact" />
+            </ui:VisualElement>
             <ui:Label name="setup-language-label" class="first-run-content__label" />
             <ui:VisualElement class="first-run-content__languages">
                 <ui:VisualElement name="setup-language-en" class="first-run-content__button"><ui:Label text="English" class="first-run-content__button-label" /></ui:VisualElement>
@@ -19,8 +22,6 @@
                 <ui:VisualElement name="setup-content-language-zh" class="first-run-content__button"><ui:Label text="简体中文" class="first-run-content__button-label" /></ui:VisualElement>
                 <ui:VisualElement name="setup-content-language-ja" class="first-run-content__button"><ui:Label text="日本語" class="first-run-content__button-label" /></ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="setup-storage" class="first-run-content__detail" />
-            <ui:Label name="setup-catalog" class="first-run-content__detail" />
             <ui:VisualElement name="setup-recommendation" class="first-run-content__recommendation">
                 <ui:Label name="setup-recommendation-label" class="first-run-content__kicker" />
                 <ui:Label name="setup-recommendation-name" class="first-run-content__recommendation-name" />

@@ -1,4 +1,5 @@
 @import url("../Resources/UI/CoreNeutralTokens.uss");
+@import url("../Resources/UI/HomeShowcaseTokens.uss");
 
 /* Explicit nominal typography for previously inherited runtime labels/fields.
    MobileTypographyProfiles verifies these bases and applies system font scale. */
@@ -2448,4 +2449,88 @@
 .collection-detail-sheet .mobile-sheet__safe-area.mobile-layout--compact .collection-detail__art .async-card-image {
     width: 238px;
     height: 334px;
+}
+
+.gacha-opening-host,
+.gacha-opening-host .gacha-opening {
+    background-color: var(--home-canvas);
+}
+
+.gacha-opening-host .mobile-top-bar__title,
+.gacha-opening-host .gacha-stage__title,
+.gacha-opening-host .gacha-product-row__name,
+.gacha-opening-host .gacha-selected-product__name,
+.gacha-opening-host .gacha-reveal-card__name,
+.gacha-opening-host .gacha-summary-row__name {
+    color: var(--home-text);
+}
+
+.gacha-opening-host .mobile-top-bar__subtitle,
+.gacha-opening-host .gacha-stage__hint,
+.gacha-opening-host .gacha-product-row__metadata,
+.gacha-opening-host .gacha-selected-product__metadata,
+.gacha-opening-host .gacha-reveal-card__metadata,
+.gacha-opening-host .gacha-summary-row__metadata {
+    color: var(--home-secondary);
+}
+
+.gacha-opening-host .gacha-reveal-progress,
+.gacha-opening-host .interactive-pack-carousel__position {
+    color: var(--home-accent-ink);
+}
+
+.gacha-opening-host .gacha-product-row,
+.gacha-opening-host .gacha-selected-product,
+.gacha-opening-host .gacha-summary-row {
+    border-color: var(--home-card-border);
+}
+
+.gacha-opening-host .gacha-selected-product {
+    border-radius: 24px;
+    background-color: var(--home-aura-inner);
+}
+
+.gacha-opening-host .gacha-pack-shell {
+    border-color: var(--home-card-border);
+    background-color: var(--home-aura-outer);
+}
+
+.gacha-opening-host .interactive-pack__focus-ring.is-focused,
+.gacha-opening-host .interactive-pack-carousel__slot:focus .interactive-pack__focus-ring {
+    border-color: var(--home-accent);
+}
+
+.gacha-opening-host .gacha-button--primary,
+.gacha-opening-host .mobile-sheet .mobile-action--primary {
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.gacha-opening-host .gacha-button--primary,
+.gacha-opening-host .gacha-button--quiet,
+.gacha-opening-host .mobile-sheet .mobile-action {
+    border-radius: 28px;
+}
+
+.gacha-opening-host .gacha-button--quiet {
+    border-color: var(--home-card-border);
+    background-color: var(--home-selected);
+}
+
+.gacha-opening-host .gacha-button--quiet .gacha-button__label {
+    color: var(--home-text);
+}
+
+.gacha-opening-host .gacha-button--quiet:focus .gacha-button__label {
+    border-bottom-color: var(--home-accent);
+}
+
+.gacha-opening-host .gacha-reveal-card__badge.is-new {
+    color: var(--ui-on-primary);
+    background-color: var(--home-accent);
+}
+
+.gacha-opening-host .gacha-summary-row__badge.is-new {
+    color: var(--home-accent-ink);
+    background-color: var(--home-selected);
 }

@@ -1813,6 +1813,10 @@ public sealed class GachaViewController : MonoBehaviour
     private void ApplyActionAvailability()
     {
         bool available = !destroyed && !navigationRequested && pageState != GachaPageState.Opening;
+        bool immersive = pageState == GachaPageState.Prepared ||
+                         pageState == GachaPageState.Opening ||
+                         pageState == GachaPageState.Revealing;
+        mobilePageShell?.BottomNavigationSlot.EnableInClassList("is-hidden", immersive);
         if (!navigationRequested)
             primaryNavigation?.SetEnabled(available);
         menuAction?.SetEnabled(available);

@@ -20,26 +20,49 @@ namespace Gacha.Tests.PlayMode
             Locale originalLocale = LocalizationSettings.SelectedLocale;
             var host = new GameObject("Mobile Start Test Host");
             MobileStartPresenter presenter = null;
+            CoreNeutralSceneCapture capture = null;
             int starts = 0;
             try
             {
                 presenter = new MobileStartPresenter(host, () => starts++);
-                foreach (string language in new[] { "en", "zh", "ja" })
+                capture = CoreNeutralSceneCapture.BeginIfRequested(
+                    presenter.Document, presenter.Document.rootVisualElement,
+                    "MobileStartPresenter and real UI Toolkit assets with an isolated Start action counter.");
+                if (capture != null)
+                    ConfigureSimulatedSafeArea(presenter, 720, 48f, 60f, 12f, 84f);
+                foreach (var (language, expectedTitle, expectedBody, expectedAction) in new[]
+                {
+                    ("en", "Universal Gacha Simulator",
+                        "Open simulated packs and build your card collection at your own pace.", "Start"),
+                    ("zh", "万用抽卡模拟器", "打开模拟卡包，按自己的节奏建立卡牌收藏。", "开始"),
+                    ("ja", "ユニバーサルガチャシミュレーター",
+                        "シミュレーションのパックを開けて、自分のペースでカードを集めましょう。", "はじめる")
+                })
                 {
                     Locale locale = LocalizationSettings.AvailableLocales.GetLocale(language);
                     Assert.That(locale, Is.Not.Null, language);
                     LocalizationSettings.SelectedLocale = locale;
                     presenter.RefreshText();
+                    float deadline = Time.realtimeSinceStartup + 8f;
+                    while (Time.realtimeSinceStartup < deadline &&
+                           (presenter.Title.text != expectedTitle || presenter.Body.text != expectedBody ||
+                            presenter.StartAction.Label.text != expectedAction))
+                        yield return null;
                     yield return null;
                     yield return null;
-                    Assert.That(presenter.Title.text, Is.EqualTo(CardUiText.Get("start.title")));
-                    Assert.That(presenter.Title.text, Is.Not.EqualTo("start.title"));
-                    Assert.That(presenter.StartAction.Label.text, Is.Not.Empty);
-                    Assert.That(presenter.StartAction.Label.text, Is.Not.EqualTo("start.action.start"));
+                    Assert.That(presenter.Title.text, Is.EqualTo(expectedTitle), language);
+                    Assert.That(presenter.Body.text, Is.EqualTo(expectedBody), language);
+                    Assert.That(presenter.StartAction.Label.text, Is.EqualTo(expectedAction), language);
                     Assert.That(presenter.StartAction.Root.resolvedStyle.height,
                         Is.GreaterThanOrEqualTo(MobileUiTokens.MinimumTouchTarget - 0.5f));
                     Assert.That(presenter.Title.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
                     Assert.That(presenter.Shell.Root.resolvedStyle.backgroundColor.a, Is.EqualTo(1f));
+                    VisualElement art = presenter.Content.Q<VisualElement>("start-hero-art");
+                    Assert.That(art.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                    Assert.That(art.resolvedStyle.backgroundImage.texture, Is.Not.Null);
+                    if (capture != null)
+                        yield return capture.Capture("welcome", "Localized ready action and original game artwork",
+                            presenter.Content);
                 }
 
                 presenter.SetPending(true);
@@ -65,6 +88,7 @@ namespace Gacha.Tests.PlayMode
             }
             finally
             {
+                capture?.Dispose();
                 presenter?.Dispose();
                 LocalizationSettings.SelectedLocale = originalLocale;
                 UnityEngine.Object.DestroyImmediate(host);
@@ -187,6 +211,20 @@ namespace Gacha.Tests.PlayMode
                 $"Start action bounds={action.worldBound}, picked={picked?.name}");
         }
 
+        private static void ConfigureSimulatedSafeArea(
+            MobileStartPresenter presenter, int width, float left, float top, float right, float bottom)
+        {
+            var safeBinding = (UiToolkitSafeAreaBinding)typeof(MobilePageShell)
+                .GetField("safeAreaBinding", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(presenter.Shell);
+            safeBinding.Suspend();
+            presenter.Shell.SafeArea.EnableInClassList("mobile-layout--compact", width < 980);
+            presenter.Shell.SafeArea.style.paddingLeft = left;
+            presenter.Shell.SafeArea.style.paddingTop = top;
+            presenter.Shell.SafeArea.style.paddingRight = right;
+            presenter.Shell.SafeArea.style.paddingBottom = bottom;
+        }
+
         private sealed class StartPanelViewport : IDisposable
         {
             private readonly UIDocument document;
@@ -209,15 +247,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(target.Create(), Is.True);
                 panel.targetTexture = target;
                 document.panelSettings = panel;
-                var safeBinding = (UiToolkitSafeAreaBinding)typeof(MobilePageShell)
-                    .GetField("safeAreaBinding", BindingFlags.Instance | BindingFlags.NonPublic)
-                    .GetValue(presenter.Shell);
-                safeBinding.Suspend();
-                presenter.Shell.SafeArea.EnableInClassList("mobile-layout--compact", width < 980);
-                presenter.Shell.SafeArea.style.paddingLeft = 24f;
-                presenter.Shell.SafeArea.style.paddingTop = 48f;
-                presenter.Shell.SafeArea.style.paddingRight = 24f;
-                presenter.Shell.SafeArea.style.paddingBottom = 72f;
+                ConfigureSimulatedSafeArea(presenter, width, 24f, 48f, 24f, 72f);
             }
 
             public void AssertDimensions()

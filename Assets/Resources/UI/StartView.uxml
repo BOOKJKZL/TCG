@@ -3,6 +3,12 @@
         <ui:Style src="StartView.uss" />
         <ui:VisualElement name="start-card" class="start-card">
             <ui:Label name="start-title" class="start-title" />
+            <ui:VisualElement class="start-hero" picking-mode="Ignore">
+                <ui:VisualElement class="start-hero__aura" picking-mode="Ignore" />
+                <ui:VisualElement class="start-hero__sleeve start-hero__sleeve--left" picking-mode="Ignore" />
+                <ui:VisualElement class="start-hero__sleeve start-hero__sleeve--right" picking-mode="Ignore" />
+                <ui:VisualElement name="start-hero-art" class="start-hero__art" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:Label name="start-body" class="start-body" />
             <ui:VisualElement name="start-action-slot" class="start-action-slot" />
             <ui:Label name="start-status" class="start-status is-hidden" />

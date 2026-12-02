@@ -148,10 +148,11 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(setup, Is.Not.Null);
                 Assert.That(setup.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 yield return null;
+                AssertColor(setup.resolvedStyle.backgroundColor, "#F2F7F8");
                 AssertColor(setup.Q<ScrollView>("setup-scroll").resolvedStyle.backgroundColor, "#FFFFFF");
-                AssertColor(setup.Q<Label>("setup-title").resolvedStyle.color, "#14171A");
-                AssertColor(setup.Q<Label>("setup-body").resolvedStyle.color, "#556170");
-                AssertColor(setup.Q<VisualElement>("setup-manage").resolvedStyle.backgroundColor, "#2563EB");
+                AssertColor(setup.Q<Label>("setup-title").resolvedStyle.color, "#34465C");
+                AssertColor(setup.Q<Label>("setup-body").resolvedStyle.color, "#536C7C");
+                AssertColor(setup.Q<VisualElement>("setup-manage").resolvedStyle.backgroundColor, "#087F87");
                 AssertColor(setup.Q<VisualElement>("setup-manage").Q<Label>().resolvedStyle.color, "#FFFFFF");
                 Assert.That(setup.Q<Label>("setup-title").text, Is.Not.Empty);
                 Assert.That(setup.Q<Label>("setup-body").text, Does.Contain("no ZIP"));
@@ -335,8 +336,7 @@ namespace Gacha.Tests.PlayMode
                 viewport.style.height = 1600f;
                 document.rootVisualElement.Clear();
                 document.rootVisualElement.Add(viewport);
-                // The real setup controller owns a translucent overlay in another document at
-                // runtime. Reuse the actual shared shell as this isolated fixture's opaque base.
+                // Keep the normal home shell beneath the setup document in this isolated fixture.
                 backdrop = new MobilePageShell("first-run-fixture-backdrop");
                 viewport.Add(backdrop.Root);
                 viewport.Add(setup);
@@ -378,6 +378,9 @@ namespace Gacha.Tests.PlayMode
                     Assert.That(unavailable, Does.Not.Contain("/private/"));
                     Assert.That(unavailable, Does.Not.Contain("sentinel-offline"));
                     Assert.That(retry.Q<Label>().ClassListContains("is-disabled"), Is.False);
+                    Assert.That(retry.ClassListContains("first-run-content__button--primary"), Is.True);
+                    Assert.That(setup.Q<VisualElement>("setup-manage")
+                        .ClassListContains("first-run-content__button--primary"), Is.False);
                     if (capture != null)
                         yield return capture.Capture("first-run-unavailable",
                             "Catalog unavailable; real retry/manage/offline actions; in-memory failed provider; locale=" + localeId, scroll);
@@ -389,6 +392,9 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
                     Assert.That(remote.LoadCalls, Is.EqualTo(previousCalls + 1));
                     Assert.That(setup.Q<Label>("setup-catalog").text, Is.Not.EqualTo(unavailable));
+                    Assert.That(retry.ClassListContains("first-run-content__button--primary"), Is.False);
+                    Assert.That(setup.Q<VisualElement>("setup-manage")
+                        .ClassListContains("first-run-content__button--primary"), Is.True);
                     Assert.That(setup.Q<VisualElement>("setup-recommendation").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                     Assert.That(ApplicationServices.Languages.RequestedContentLanguageId, Is.EqualTo("en"));
                     scroll.scrollOffset = Vector2.zero;

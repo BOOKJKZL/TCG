@@ -149,10 +149,16 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 yield return null;
                 Rect safeContent = InsetRect(safeArea.worldBound, safeArea.resolvedStyle);
+                Assert.That((Color32)pageRoot.resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(242, 247, 248, 255)));
+                Assert.That((Color32)pageRoot.Q<VisualElement>("prepare-pack-button").resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(8, 127, 135, 255)));
                 AssertContained(safeContent, pageRoot.Q<VisualElement>("mobile-top-bar").worldBound, "top bar");
                 AssertContained(safeContent,
                     pageRoot.Q<VisualElement>("mobile-bottom-navigation").worldBound,
                     "bottom navigation");
+                VisualElement bottomNavigation = pageRoot.Q<VisualElement>("bottom-navigation-slot");
+                Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 foreach (string destination in new[] { "home", "gacha", "collection", "content", "settings" })
                 {
                     VisualElement nav = pageRoot.Q<VisualElement>("nav-" + destination);
@@ -192,6 +198,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(confirmation.IsVisible, Is.True);
                 yield return WaitForLocalizedUi(() => pageRoot.Q<Label>("sheet-title").text == "パック開封の確認",
                     "The visible confirmation must finish switching to Japanese.");
+                Assert.That((Color32)pageRoot.Q<VisualElement>("confirmation-confirm").resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(8, 127, 135, 255)));
                 Assert.That(pageRoot.Q<Label>("sheet-title").text, Is.Not.EqualTo("Confirm pack opening"));
                 Rect sheetSafeContent = InsetRect(sheetSafeArea.worldBound, sheetSafeArea.resolvedStyle);
                 VisualElement sheetPanel = pageRoot.Q<VisualElement>("sheet-panel");
@@ -397,6 +405,7 @@ namespace Gacha.Tests.PlayMode
                 while (interactivePack.worldBound.width <= 0f && Time.realtimeSinceStartup < deadline)
                     yield return null;
                 AssertContained(safeContent, packStageScroll.worldBound, "pack stage scroll");
+                Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 AssertContained(
                     document.rootVisualElement.Q<VisualElement>("pack-shell").worldBound,
                     interactivePack.worldBound,
@@ -523,6 +532,7 @@ namespace Gacha.Tests.PlayMode
                 while ((int)GetProperty(controller, "CachedTextureCount") == 0 && Time.realtimeSinceStartup < deadline)
                     yield return null;
                 Assert.That((int)GetProperty(controller, "RevealedCount"), Is.EqualTo(openedCardCount));
+                Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 Assert.That((int)GetProperty(controller, "CachedTextureCount"), Is.GreaterThan(0));
                 long cachedBytes = (long)GetProperty(controller, "CachedTextureBytes");
                 long budgetBytes = (long)GetProperty(controller, "CachedTextureBudgetBytes");
@@ -546,6 +556,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(InvokeBool(controller, "RevealNextCard"), Is.True);
                 yield return null;
                 Assert.That((bool)GetProperty(controller, "IsSummaryVisible"), Is.True);
+                Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 Assert.That((bool)GetProperty(controller, "AreRevealParticlesRunning"), Is.False);
                 Assert.That(cues, Does.Contain(FeedbackCue.CollectionNew));
                 var accessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
