@@ -21,8 +21,11 @@ namespace Gacha.Presentation
         public void Text(string id, Label label, bool heading = false)
         {
             if (label == null) throw new ArgumentNullException(nameof(label));
-            registrations.Add(MobileAccessibility.RegisterText(label, id, () => label.text, heading));
+            Text(id, label, () => label.text, heading);
         }
+
+        public void Text(string id, VisualElement element, Func<string> text, bool heading = false) =>
+            registrations.Add(MobileAccessibility.RegisterText(element, id, text, heading));
 
         public void Action(string id, MobileActionControl action, Func<string> value = null)
         {

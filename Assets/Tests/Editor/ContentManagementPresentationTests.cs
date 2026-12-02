@@ -305,8 +305,11 @@ public class ContentManagementPresentationTests
                      "common.action.manage_content", "collection.status.no_content",
                      "content.catalog.empty", "content.filter.empty",
                      "content.recommended.title", "content.recommended.body",
-                     "content.confirm.download.title", "content.confirm.download.body",
-                     "content.confirm.download.package_body", "content.confirm.remove.title",
+                     "content.confirm.download.title", "content.confirm.download.field.pack",
+                     "content.confirm.download.field.dependencies", "content.confirm.download.field.size",
+                     "content.confirm.download.field.installed", "content.confirm.download.field.available",
+                     "content.confirm.download.field.required", "content.confirm.download.field.network",
+                     "content.confirm.remove.title",
                      "content.confirm.remove.body", "content.action.confirm_download",
                      "content.action.confirm_remove", "content.action.cancel_confirmation",
                      "content.status.queued"

@@ -1489,6 +1489,7 @@ namespace Gacha.Pokemon.Presentation
                 AnimateDetails();
                 return true;
             }
+            browser.ClearDetailSelection();
             ShowList();
             if (returnListIndex >= 0 && returnListIndex < visibleSpecies.Count)
             {

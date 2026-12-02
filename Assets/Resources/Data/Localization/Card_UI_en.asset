@@ -1433,6 +1433,34 @@ MonoBehaviour:
     m_Localized: "Not connected"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445878
+    m_Localized: "Content packs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445879
+    m_Localized: "Required packs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445880
+    m_Localized: "Download size"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445881
+    m_Localized: "Size after installation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445882
+    m_Localized: "Available space"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445883
+    m_Localized: "Required space"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445884
+    m_Localized: "Current network"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

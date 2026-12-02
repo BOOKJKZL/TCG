@@ -510,8 +510,9 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
 
                 Assert.That(controller.OpenSpecies("pokemon-species:100"), Is.True);
-                Assert.That(controller.NavigateBack(), Is.True);
-                Assert.That(controller.NavigateBack(), Is.False);
+                Assert.That(controller.NavigateBack(), Is.False,
+                    "An unrelated species opened from the list must have no previous detail to return to.");
+                Assert.That(controller.SelectedSpeciesId, Is.Null);
                 deadline = Time.realtimeSinceStartup + 3f;
                 VisualElement returnedSecondColumnTile = null;
                 while (Time.realtimeSinceStartup < deadline)
@@ -587,6 +588,17 @@ namespace Gacha.Tests.PlayMode
                 session.Refresh();
                 Assert.That(session.Native.FindNode(returnedSpecies), Is.SameAs(returnedNode),
                     "Repeated layout notifications must retain the returned species' native node.");
+
+                Assert.That(session.TryActivate(returnedSpecies), Is.True,
+                    "The restored species must remain a usable entry point.");
+                yield return null;
+                Assert.That(root.Q("pokedex-detail-page").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                session.Refresh();
+                Assert.That(session.TryActivate("pokedex/close"), Is.True);
+                yield return null;
+                Assert.That(root.Q("pokedex-list-page").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex),
+                    "Reopening the same species must not create another copy of its detail history.");
+                Assert.That(speciesSearch.value, Is.EqualTo("152"));
 
                 var resized = new Rect(listBounds.x, listBounds.y, listBounds.width, listBounds.height - 32f);
                 using (GeometryChangedEvent changedSize = GeometryChangedEvent.GetPooled(listBounds, resized))

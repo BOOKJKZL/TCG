@@ -463,6 +463,8 @@ namespace Gacha.Tests.PlayMode
         {
             yield return LocalizationSettings.InitializationOperation;
             Locale originalLocale = LocalizationSettings.SelectedLocale;
+            var fontScale = new TestFontScaleSource();
+            using IDisposable fontScaleBinding = MobileTypography.OverrideSourceForTests(fontScale);
             GameObject host = new GameObject("Mobile Settings Contract Host");
             MobileSettingsPresenter page = null;
             CoreNeutralSceneCapture visualCapture = null;
@@ -541,6 +543,16 @@ namespace Gacha.Tests.PlayMode
                     Assert.That(summary.worldBound.width, Is.GreaterThan(row.worldBound.width * 0.36f), row.name);
                     AssertContained(row.worldBound, summary.worldBound, row.name);
                 }
+                fontScale.Set(2f);
+                yield return null;
+                foreach (VisualElement row in hubRows)
+                {
+                    Label summary = row.Q<Label>(className: "settings-hub__summary");
+                    Assert.That(summary.resolvedStyle.fontSize, Is.EqualTo(32f).Within(0.1f), row.name);
+                    AssertContained(row.worldBound, summary.worldBound, row.name);
+                }
+                fontScale.Set(1f);
+                yield return null;
                 if (visualCapture != null)
                     yield return visualCapture.Capture("settings", "japanese-settings-top", page.Shell.Root);
 

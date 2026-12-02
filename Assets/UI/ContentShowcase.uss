@@ -33,6 +33,70 @@
     background-color: var(--home-aura-inner);
 }
 
+.content-download-confirmation__details {
+    display: none;
+}
+
+.content-download-confirmation__details.is-visible {
+    display: flex;
+}
+
+.content-download-confirmation__field {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 10px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--home-card-border);
+}
+
+.content-download-confirmation__field.is-empty {
+    display: none;
+}
+
+.content-download-confirmation__field .mobile-sheet__body {
+    margin-top: 0;
+    margin-bottom: 0;
+    min-width: 0;
+    white-space: normal;
+}
+
+.content-download-confirmation__caption {
+    width: 54%;
+    flex-shrink: 0;
+    padding-right: 8px;
+    color: var(--home-text);
+}
+
+.content-download-confirmation__value {
+    flex-grow: 1;
+    flex-basis: 0;
+    color: var(--home-secondary);
+    -unity-text-align: upper-right;
+}
+
+#download-confirmation-network {
+    margin-top: 8px;
+    padding: 10px;
+    border-bottom-width: 0;
+    background-color: var(--home-aura-inner);
+    border-radius: 10px;
+}
+
+.content-management .mobile-confirmation.is-download-confirmation .mobile-sheet__panel {
+    background-color: var(--home-canvas);
+}
+
+.content-management .mobile-confirmation.is-download-confirmation .mobile-sheet__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+}
+
+.content-management .mobile-confirmation.is-download-confirmation .mobile-sheet__action-slot {
+    width: 100%;
+    margin-left: 0;
+}
+
 .content-management.collection-theme .content-management__filter {
     width: 254px;
 }

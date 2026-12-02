@@ -517,6 +517,23 @@ namespace Gacha.Tests.PlayMode
                         confirmationPresenter.Sheet.SafeArea.resolvedStyle),
                     confirmationPresenter.Sheet.Panel.worldBound,
                     "download confirmation sheet");
+                VisualElement downloadDetails = confirmationPresenter.Root.Q("download-confirmation-details");
+                Assert.That(downloadDetails.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(DownloadConfirmationText(downloadDetails, "pack"), Is.EqualTo("Content packs · " + SuccessId));
+                Assert.That(downloadDetails.Q("download-confirmation-language").resolvedStyle.display,
+                    Is.EqualTo(DisplayStyle.None), "Legacy packs have no declared card language.");
+                Assert.That(DownloadConfirmationText(downloadDetails, "size"), Is.EqualTo("Download size · 100 B"));
+                Assert.That(DownloadConfirmationText(downloadDetails, "installed"), Is.EqualTo("Size after installation · 200 B"));
+                Assert.That(DownloadConfirmationText(downloadDetails, "available"), Is.EqualTo("Available space · 1.0 MiB"));
+                Assert.That(DownloadConfirmationText(downloadDetails, "required"), Is.EqualTo("Required space · 300 B"));
+                Assert.That(DownloadConfirmationText(downloadDetails, "network"), Is.EqualTo("Current network · Wi-Fi"));
+                VisualElement packDetails = downloadDetails.Q("download-confirmation-pack");
+                Assert.That(packDetails.Q<Label>("caption").worldBound.xMax,
+                    Is.LessThanOrEqualTo(packDetails.Q<Label>("value").worldBound.xMin + 1f));
+                Assert.That(confirmationPresenter.Sheet.Actions.resolvedStyle.flexDirection,
+                    Is.EqualTo(FlexDirection.ColumnReverse));
+                if (visualCapture != null)
+                    yield return visualCapture.Capture("content-download-confirmation", "single-package", pageRoot);
                 network.Type = ContentNetworkType.Offline;
                 SendPointerDown(confirmDownload);
                 SendPointerUp(confirmDownload);
@@ -681,6 +698,8 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
                     Assert.That(confirmationPresenter.Sheet.Body.resolvedStyle.whiteSpace,
                         Is.EqualTo(WhiteSpace.Normal));
+                    Assert.That(downloadDetails.resolvedStyle.display, Is.EqualTo(DisplayStyle.None),
+                        "Removal must not inherit details from the preceding download confirmation.");
                     AssertContained(
                         InsetRect(confirmationPresenter.Sheet.SafeArea.worldBound,
                             confirmationPresenter.Sheet.SafeArea.resolvedStyle),
@@ -818,7 +837,7 @@ namespace Gacha.Tests.PlayMode
             var network = new Network();
             var policy = Policy(network, true, 100);
             var queueState = new QueueStateStore();
-            ContentManagementController.CatalogProviderOverride = new CatalogProvider(CreateCatalog());
+            ContentManagementController.CatalogProviderOverride = new CatalogProvider(CreateCatalog(includeCardLanguages: true));
             ContentManagementController.OperationFactoryOverride = factory;
             ContentManagementController.LifecycleOverride = lifecycle;
             ContentManagementController.DownloadPolicyOverride = policy;
@@ -850,10 +869,44 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(controller.SelectionSummary.InstalledBytes, Is.EqualTo(400));
                 Assert.That(controller.DownloadPreflight.Status,
                     Is.EqualTo(ContentDownloadPreflightStatus.Ready));
-                Assert.That(controller.StartSelectedPackages(), Is.True);
+                VisualElement initialRoot = controller.GetComponent<UIDocument>().rootVisualElement;
+                var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                const string downloadSelected = "content/download-selected";
+                while (!session.Model.Contains(downloadSelected) && Time.realtimeSinceStartup < deadline)
+                {
+                    session.Refresh();
+                    yield return null;
+                }
+                Assert.That(session.TryActivate(downloadSelected), Is.True);
+                var sheet = GetPrivateField<MobileConfirmationPresenter>(controller, "confirmationPresenter");
+                Assert.That(sheet.IsVisible, Is.True, "The selected packs action must open the confirmation.");
+                yield return null;
+                yield return null;
+                VisualElement details = initialRoot.Q("download-confirmation-details");
+                Assert.That(details.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(DownloadConfirmationText(details, "pack"),
+                    Is.EqualTo("Content packs · " + SuccessId + " / " + RetryId));
+                Assert.That(DownloadConfirmationText(details, "language"),
+                    Is.EqualTo("Card language · English cards, Simplified Chinese cards"));
+                Assert.That(DownloadConfirmationText(details, "size"), Is.EqualTo("Download size · 200 B"));
+                Assert.That(factory.DownloadCalls(SuccessId) + factory.DownloadCalls(RetryId), Is.Zero);
+                Assert.That(session.TryActivate("content/confirmation/confirm"), Is.True);
+                Assert.That(sheet.IsVisible, Is.False, "Accepting confirmation must dismiss the sheet.");
+                deadline = Time.realtimeSinceStartup + 5f;
                 while ((controller.QueueSnapshot == null || controller.QueueSnapshot.RunningCount == 0) &&
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
+                Assert.That(controller.QueueSnapshot?.RunningCount, Is.EqualTo(1));
+                ContentPackageQueueItemSnapshot waiting = controller.QueueSnapshot.Items.Single(
+                    item => item.State == ContentPackageQueueItemState.Queued);
+                VisualElement waitingRow = initialRoot.Q("package-" + waiting.PackageId);
+                Assert.That(waitingRow, Is.Not.Null, "The next package must remain visible in the player queue.");
+                Assert.That(waitingRow.Q<Label>(className: "content-package-row__status").text,
+                    Is.EqualTo("Queued for download"));
+                Assert.That(waitingRow.Q<ProgressBar>().style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(waitingRow.Q<Label>(className: "content-package-row__progress-value").text,
+                    Does.StartWith("0%"));
                 network.Type = ContentNetworkType.MobileData;
                 Assert.That(controller.RefreshDownloadNetworkState(), Is.True,
                     "A Wi-Fi batch must pause before continuing on unconfirmed mobile data.");
@@ -1389,7 +1442,7 @@ namespace Gacha.Tests.PlayMode
             return Rect.MinMaxRect(xMin, yMin, Mathf.Max(xMin, xMax), Mathf.Max(yMin, yMax));
         }
 
-        private static ContentPackageCatalog CreateCatalog()
+        private static ContentPackageCatalog CreateCatalog(bool includeCardLanguages = false)
         {
             ContentPackageDescriptor first = Package(SuccessId, "en/success", HashA);
             ContentPackageDescriptor second = Package(RetryId, "zh/retry", HashB);
@@ -1398,9 +1451,20 @@ namespace Gacha.Tests.PlayMode
                 1,
                 new[]
                 {
-                    new ContentPackageCatalogEntry(first, new Uri("https://fixture.example/" + HashA + ".zip")),
-                    new ContentPackageCatalogEntry(second, new Uri("https://fixture.example/" + HashB + ".zip"))
+                    new ContentPackageCatalogEntry(first, new Uri("https://fixture.example/" + HashA + ".zip"),
+                        includeCardLanguages ? new ContentPackageMetadata("cards",
+                            new Dictionary<string, string> { ["en"] = SuccessId }, contentLanguageId: "en") : null),
+                    new ContentPackageCatalogEntry(second, new Uri("https://fixture.example/" + HashB + ".zip"),
+                        includeCardLanguages ? new ContentPackageMetadata("cards",
+                            new Dictionary<string, string> { ["en"] = RetryId }, contentLanguageId: "zh-cn",
+                            dependencies: new[] { SuccessId }) : null)
                 });
+        }
+
+        private static string DownloadConfirmationText(VisualElement details, string field)
+        {
+            VisualElement row = details.Q("download-confirmation-" + field);
+            return row.Q<Label>("caption").text + " · " + row.Q<Label>("value").text;
         }
 
         private static ContentDownloadPolicyService Policy(

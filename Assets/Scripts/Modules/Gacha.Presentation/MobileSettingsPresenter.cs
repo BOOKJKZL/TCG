@@ -308,6 +308,7 @@ namespace Gacha.Presentation
                 CreateSection("diagnostics", "settings-diagnostics-card", "settings.diagnostics.title", supportGroup,
                     () => ExportDiagnosticsAction.Label.text)
             };
+            typography.RegisterSubtree(hub);
 
             UiLanguageAction = Add("settings-ui-language-slot", "settings-ui-language-action", callbacks.CycleUiLanguage);
             CardLanguageAction = Add("settings-card-language-slot", "settings-card-language-action", callbacks.CycleCardLanguage);

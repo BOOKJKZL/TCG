@@ -1407,6 +1407,34 @@ MonoBehaviour:
     m_Key: settings.hub.not_connected
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445878
+    m_Key: content.confirm.download.field.pack
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445879
+    m_Key: content.confirm.download.field.dependencies
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445880
+    m_Key: content.confirm.download.field.size
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445881
+    m_Key: content.confirm.download.field.installed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445882
+    m_Key: content.confirm.download.field.available
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445883
+    m_Key: content.confirm.download.field.required
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445884
+    m_Key: content.confirm.download.field.network
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

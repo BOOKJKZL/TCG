@@ -76,14 +76,19 @@ namespace Gacha.Pokemon.Application
                 throw new KeyNotFoundException("Unknown Pokémon generation: " + id);
             generationId = id;
             query = string.Empty;
-            SelectedSpecies = null;
-            SelectedForm = null;
-            history.Clear();
+            ClearDetailSelection();
         }
 
         public void Search(string value)
         {
             query = (value ?? string.Empty).Trim();
+        }
+
+        public void ClearDetailSelection()
+        {
+            SelectedSpecies = null;
+            SelectedForm = null;
+            history.Clear();
         }
 
         public bool OpenSpecies(string speciesId, string formId = null)

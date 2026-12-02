@@ -17,6 +17,11 @@ namespace Gacha.Presentation
     {
         private const string StringTable = "Card_UI";
 
+        private static readonly string[] DownloadConfirmationFields =
+        {
+            "pack", "language", "dependencies", "size", "installed", "available", "required", "network"
+        };
+
         private static readonly IReadOnlyDictionary<string, string> EnglishFallbacks =
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -102,6 +107,13 @@ namespace Gacha.Presentation
                 ["content.confirm.download.title"] = "Confirm content download",
                 ["content.confirm.download.body"] = "{0} selected · {1} required packages\nDownload {2} · Install {3}\n{4}",
                 ["content.confirm.download.package_body"] = "{0}\n{1} required packages · Download {2} · Install {3}\n{4}",
+                ["content.confirm.download.field.pack"] = "Content packs",
+                ["content.confirm.download.field.dependencies"] = "Required packs",
+                ["content.confirm.download.field.size"] = "Download size",
+                ["content.confirm.download.field.installed"] = "Size after installation",
+                ["content.confirm.download.field.available"] = "Available space",
+                ["content.confirm.download.field.required"] = "Required space",
+                ["content.confirm.download.field.network"] = "Current network",
                 ["content.confirm.remove.title"] = "Remove downloaded content?",
                 ["content.confirm.remove.body"] = "Remove {0} from this device? Your collection progress stays saved.",
                 ["content.action.confirm_download"] = "Download",
@@ -283,6 +295,9 @@ namespace Gacha.Presentation
         private MobileTypographyBinding typography;
         private MobileTopBar mobileTopBar;
         private MobileConfirmationPresenter confirmationPresenter;
+        private VisualElement downloadConfirmationDetails;
+        private readonly Dictionary<string, (VisualElement Root, Label Caption, Label Value)> downloadConfirmationFields =
+            new Dictionary<string, (VisualElement, Label, Label)>(StringComparer.Ordinal);
         private ListView packageList;
         private MobileAccessibilityPageBindings accessibility;
         private TextField searchFilter;
@@ -793,6 +808,24 @@ namespace Gacha.Presentation
             mobileTopBar.AddAction(backAction);
             primaryNavigation.AttachSettingsAction(mobileTopBar);
             confirmationPresenter = new MobileConfirmationPresenter();
+            downloadConfirmationDetails = new VisualElement { name = "download-confirmation-details" };
+            downloadConfirmationDetails.AddToClassList("content-download-confirmation__details");
+            foreach (string field in DownloadConfirmationFields)
+            {
+                var row = new VisualElement { name = "download-confirmation-" + field };
+                row.AddToClassList("content-download-confirmation__field");
+                var caption = new Label { name = "caption" };
+                caption.AddToClassList("mobile-sheet__body");
+                caption.AddToClassList("content-download-confirmation__caption");
+                var value = new Label { name = "value", enableRichText = false };
+                value.AddToClassList("mobile-sheet__body");
+                value.AddToClassList("content-download-confirmation__value");
+                row.Add(caption);
+                row.Add(value);
+                downloadConfirmationDetails.Add(row);
+                downloadConfirmationFields.Add(field, (row, caption, value));
+            }
+            confirmationPresenter.Sheet.Content.Add(downloadConfirmationDetails);
             mobilePageShell.ModalLayer.Add(confirmationPresenter.Root);
             packageList.virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight;
             // DynamicHeight uses this only until actual rows are measured. Match
@@ -844,7 +877,19 @@ namespace Gacha.Presentation
             accessibility.Action("cancel-queue", queueCancelAction);
             accessibility.ListPosition("packages-position", packageList, () => title.text);
             accessibility.Navigation(primaryNavigation);
-            accessibility.Confirmation("confirmation", confirmationPresenter);
+            MobileSheetPresenter confirmationSheet = confirmationPresenter.Sheet;
+            accessibility.Sheet("confirmation", confirmationSheet, confirmationPresenter.TryCancel);
+            accessibility.Text("body", confirmationSheet.Body);
+            foreach (string field in DownloadConfirmationFields)
+            {
+                var row = downloadConfirmationFields[field];
+                accessibility.Text(row.Root.name, row.Root, () => row.Caption.text + " · " + row.Value.text);
+            }
+            accessibility.ScrollPosition("confirmation-scroll", confirmationSheet.Scroll,
+                () => confirmationSheet.Title.text);
+            accessibility.Action("confirm", confirmationPresenter.Confirm);
+            accessibility.Action("confirm-danger", confirmationPresenter.DangerConfirm);
+            accessibility.Action("cancel", confirmationPresenter.Cancel);
         }
 
         private void Update()
@@ -1343,25 +1388,13 @@ namespace Gacha.Presentation
                 RefreshSelectionUi();
                 return;
             }
-            string body = string.Format(
-                L("content.confirm.download.body"),
-                selectionSummary.SelectedCount,
-                selectionSummary.DependencyCount,
-                FormatBytes(selectionSummary.DownloadBytes),
-                FormatBytes(selectionSummary.InstalledBytes),
-                DescribePreflight(result));
-            confirmationPresenter.Show(
-                L("content.confirm.download.title"),
-                body,
-                L("content.action.confirm_download"),
-                L("content.action.cancel_confirmation"),
+            ShowDownloadConfirmation(selectionSummary, result, selectedPackageIds,
                 () =>
                 {
                     cellularConfirmationArmed = result.NetworkType == ContentNetworkType.MobileData;
                     if (StartSelectedPackages())
                         RefreshSelectionUi();
-                },
-                destructive: false);
+                });
             UIFeedbackService.Play(FeedbackCue.Confirm);
         }
 
@@ -1385,26 +1418,67 @@ namespace Gacha.Presentation
                     : FeedbackCue.Error);
                 return;
             }
-            string body = string.Format(
-                L("content.confirm.download.package_body"),
-                entry.Metadata.GetDisplayName(CurrentUiLanguageId(), packageId),
-                summary.DependencyCount,
-                FormatBytes(summary.DownloadBytes),
-                FormatBytes(summary.InstalledBytes),
-                DescribePreflight(result));
+            ShowDownloadConfirmation(summary, result, new[] { packageId },
+                () => StartConfirmedPackage(packageId, result.NetworkType == ContentNetworkType.MobileData));
+            UIFeedbackService.Play(FeedbackCue.Confirm);
+        }
+
+        private void ShowDownloadConfirmation(
+            ContentPackageSelectionSummary summary,
+            ContentDownloadPreflightResult result,
+            IEnumerable<string> selectedIds,
+            Action confirm)
+        {
+            ContentPackageCatalogEntry[] selected = selectedIds.Select(catalog.Find)
+                .Where(entry => entry != null)
+                .OrderBy(entry => entry.Package.PackageId, StringComparer.Ordinal).ToArray();
+            string packs = selected.Length > 0 && selected.Length <= 3
+                ? string.Join(" / ", selected.Select(entry =>
+                    entry.Metadata.GetDisplayName(CurrentUiLanguageId(), entry.Package.PackageId)))
+                : summary.SelectedCount.ToString();
+            string languages = string.Join(", ", selected
+                .Select(entry => entry.Metadata.ContentLanguageId)
+                .Where(language => !string.IsNullOrWhiteSpace(language))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(language => language, StringComparer.OrdinalIgnoreCase)
+                .Select(language =>
+                {
+                    string key = "content.filter.language." + language.ToLowerInvariant();
+                    return EnglishFallbacks.ContainsKey(key) ? L(key) : language;
+                }));
+
+            SetDownloadConfirmationField("pack", packs);
+            SetDownloadConfirmationField("language", languages);
+            SetDownloadConfirmationField("dependencies", summary.DependencyCount > 0
+                ? summary.DependencyCount.ToString()
+                : string.Empty);
+            SetDownloadConfirmationField("size", FormatBytes(summary.DownloadBytes));
+            SetDownloadConfirmationField("installed", FormatBytes(summary.InstalledBytes));
+            SetDownloadConfirmationField("available", FormatBytes(result.AvailableBytes));
+            SetDownloadConfirmationField("required", FormatBytes(result.RequiredBytes));
+            SetDownloadConfirmationField("network", NetworkName(result.NetworkType));
+
+            downloadConfirmationDetails.AddToClassList("is-visible");
+            confirmationPresenter.Root.AddToClassList("is-download-confirmation");
             confirmationPresenter.Show(
                 L("content.confirm.download.title"),
-                body,
+                result.NetworkType == ContentNetworkType.MobileData
+                    ? string.Format(L("content.preflight.cellular_confirmation"), FormatBytes(result.DownloadBytes))
+                    : string.Empty,
                 L("content.action.confirm_download"),
                 L("content.action.cancel_confirmation"),
-                () =>
-                {
-                    StartConfirmedPackage(
-                        packageId,
-                        result.NetworkType == ContentNetworkType.MobileData);
-                },
+                confirm,
                 destructive: false);
-            UIFeedbackService.Play(FeedbackCue.Confirm);
+        }
+
+        private void SetDownloadConfirmationField(string field, string value)
+        {
+            var row = downloadConfirmationFields[field];
+            row.Caption.text = L(field == "language"
+                ? "content.filter.language"
+                : "content.confirm.download.field." + field);
+            row.Value.text = value;
+            row.Root.EnableInClassList("is-empty", string.IsNullOrWhiteSpace(value));
         }
 
         private bool PreparePackageDownload(string packageId)
@@ -1726,11 +1800,12 @@ namespace Gacha.Presentation
             string status = L(item.UiState.StatusKey);
             ContentPackageQueueItemSnapshot queueItem = queueSnapshot?.Items.FirstOrDefault(value =>
                 string.Equals(value.PackageId, packageId, StringComparison.Ordinal));
+            bool waitingInQueue = queueItem?.State == ContentPackageQueueItemState.Queued;
             bool queueOwnsOperation = queueItem != null &&
-                (queueItem.State == ContentPackageQueueItemState.Queued ||
+                (waitingInQueue ||
                  queueItem.State == ContentPackageQueueItemState.Running ||
                  queueItem.State == ContentPackageQueueItemState.Paused);
-            if (queueItem?.State == ContentPackageQueueItemState.Queued)
+            if (waitingInQueue)
                 status = L("content.status.queued");
             else if (!string.IsNullOrWhiteSpace(row.LifecycleError))
                 status = PlayerUiErrorText.Body(PlayerUiErrorMapper.Create(PlayerUiErrorCode.Unexpected));
@@ -1763,8 +1838,9 @@ namespace Gacha.Presentation
                 Mathf.RoundToInt(item.Progress01 * 100f),
                 FormatBytes(downloaded),
                 FormatBytes(item.DownloadBytes));
-            row.Progress.style.display = item.UiState.ShowProgress ? DisplayStyle.Flex : DisplayStyle.None;
-            row.ProgressLabel.text = row.Progress.title;
+            bool showProgress = item.UiState.ShowProgress || waitingInQueue;
+            row.Progress.style.display = showProgress ? DisplayStyle.Flex : DisplayStyle.None;
+            row.ProgressLabel.text = showProgress ? row.Progress.title : string.Empty;
             row.ProgressLabel.style.display = row.Progress.style.display;
 
             bool hasPrimary = item.UiState.PrimaryAction != ContentPackagePrimaryAction.None;
@@ -1886,6 +1962,8 @@ namespace Gacha.Presentation
                 return;
             ContentPackageCatalogEntry entry = catalog?.Find(packageId);
             string name = entry?.Metadata.GetDisplayName(CurrentUiLanguageId(), packageId) ?? packageId;
+            downloadConfirmationDetails.RemoveFromClassList("is-visible");
+            confirmationPresenter.Root.RemoveFromClassList("is-download-confirmation");
             confirmationPresenter.Show(
                 L("content.confirm.remove.title"),
                 string.Format(L("content.confirm.remove.body"), name),
