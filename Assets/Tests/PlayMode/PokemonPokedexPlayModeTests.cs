@@ -67,7 +67,7 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Pokedex_720By1600InsetsKeepGridDetailsAndFourNavigationActionsReachable()
+        public IEnumerator Pokedex_720By1600InsetsKeepGridDetailsAndNavigationReachable()
         {
             Type collectionControllerType = AppDomain.CurrentDomain.GetAssemblies()
                 .Select(assembly => assembly.GetType("CollectionViewController"))
@@ -140,13 +140,16 @@ namespace Gacha.Tests.PlayMode
                 AssertContained(safeContent,
                     pageRoot.Q<VisualElement>("mobile-bottom-navigation").worldBound,
                     "bottom navigation");
-                foreach (string destination in new[] { "home", "gacha", "collection", "content" })
+                foreach (string destination in new[] { "home", "collection", "pokedex" })
                 {
                     VisualElement nav = pageRoot.Q<VisualElement>("nav-" + destination);
                     Assert.That(nav.worldBound.height, Is.GreaterThanOrEqualTo(48f), destination);
                     AssertContained(safeContent, nav.worldBound, destination);
                 }
                 AssertTopBarSettings(pageRoot);
+                VisualElement downloadEntry = pageRoot.Q<VisualElement>("nav-content");
+                Assert.That(downloadEntry.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                AssertContained(safeContent, downloadEntry.worldBound, "page content entry");
 
                 ApplicationServices.Languages.SelectUiLanguage("ja");
                 float deadline = Time.realtimeSinceStartup + 3f;
@@ -164,8 +167,10 @@ namespace Gacha.Tests.PlayMode
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
                 VisualElement listPage = pageRoot.Q<VisualElement>("pokedex-list-page");
-                Assert.That(speciesList.worldBound.yMax, Is.EqualTo(listPage.worldBound.yMax).Within(2f),
-                    "The species list fills the available page below the filters and owns its vertical scroll.");
+                VisualElement libraryActions = listPage.Q<VisualElement>("pokedex-library-actions");
+                Assert.That(libraryActions.worldBound.yMax, Is.EqualTo(listPage.worldBound.yMax).Within(2f));
+                Assert.That(libraryActions.worldBound.yMin - speciesList.worldBound.yMax, Is.InRange(0f, 12f),
+                    "The species list fills the area above the library action and owns its vertical scroll.");
                 VisualElement[] tiles = speciesList.Query<VisualElement>(className: "pokedex-species-tile")
                     .ToList()
                     .Where(tile => !tile.ClassListContains("is-hidden") && tile.worldBound.height > 0f)
@@ -310,10 +315,17 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(controller.CurrentGenerationId, Is.EqualTo("generation-1"));
                 Assert.That(controller.VisibleSpeciesCount, Is.EqualTo(151));
                 Assert.That(controller.SpeciesGridLineCount, Is.EqualTo(76));
-                Assert.That(controller.PrimaryNavigationCount, Is.EqualTo(4));
+                Assert.That(controller.PrimaryNavigationCount, Is.EqualTo(3));
                 Assert.That(list.virtualizationMethod, Is.EqualTo(CollectionVirtualizationMethod.DynamicHeight));
-                Assert.That(root.Query<VisualElement>(className: "mobile-bottom-navigation__item").ToList(),
-                    Has.Count.EqualTo(4));
+                VisualElement navigation = root.Q<VisualElement>("mobile-bottom-navigation");
+                Assert.That(navigation.Children().Select(item => item.name),
+                    Is.EqualTo(new[] { "nav-home", "nav-collection", "nav-pokedex" }));
+                Assert.That(navigation.Children().Single(item => item.ClassListContains("collection-navigation__selected"))
+                    .name, Is.EqualTo("nav-pokedex"));
+                Assert.That(navigation.Q<VisualElement>("nav-pokedex").Q<VisualElement>("action-selection-indicator")
+                    .ClassListContains("is-selected"), Is.True);
+                Assert.That(root.Q<VisualElement>("pokedex-library-actions").Contains(root.Q<VisualElement>("nav-content")),
+                    Is.True);
                 AssertTopBarSettings(root);
 
                 string uiLanguageBeforeCardSwitch = ApplicationServices.Languages.UiLanguageId;
@@ -377,10 +389,26 @@ namespace Gacha.Tests.PlayMode
                 controller.SetSearch("#025");
                 yield return null;
                 Assert.That(controller.VisibleSpeciesCount, Is.EqualTo(1));
-                yield return null;
-                VisualElement pikachuTile = root.Query<VisualElement>(className: "pokedex-species-tile")
-                    .ToList().First(tile => !tile.ClassListContains("is-hidden"));
+                VisualElement pikachuTile = null;
+                deadline = Time.realtimeSinceStartup + 5f;
+                while (pikachuTile == null && Time.realtimeSinceStartup < deadline)
+                {
+                    pikachuTile = list.Query<VisualElement>(className: "pokedex-species-tile").ToList()
+                        .FirstOrDefault(tile => tile.Q<Label>(className: "pokedex-row__number")?.text == "#025" &&
+                            tile.Q<VisualElement>("async-card-image")?.ClassListContains("is-ready") == true &&
+                            IsTouchTarget(tile));
+                    yield return null;
+                }
+                Assert.That(pikachuTile, Is.Not.Null,
+                    "The filtered artwork must be visible and directly tappable. " +
+                    $"list={list.worldBound}; viewport={list.Q<ScrollView>().contentViewport.worldBound}; " +
+                    string.Join(" / ", list.Query<VisualElement>(className: "pokedex-species-tile").ToList()
+                        .Where(tile => !tile.ClassListContains("is-hidden"))
+                        .Select(tile => $"{tile.Q<Label>(className: "pokedex-row__number")?.text} " +
+                            $"bounds={tile.worldBound} ready={tile.Q<VisualElement>("async-card-image")?.ClassListContains("is-ready")} " +
+                            $"hit={tile.panel?.Pick(tile.worldBound.center)?.name}")));
                 Assert.That(pikachuTile.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                Assert.That(IsTouchTarget(pikachuTile), Is.True);
                 SendTap(pikachuTile);
                 yield return new WaitForSecondsRealtime(0.18f);
                 Assert.That(document.rootVisualElement.Q<VisualElement>("pokedex-detail-page").resolvedStyle.display,
@@ -608,9 +636,12 @@ namespace Gacha.Tests.PlayMode
                         yield return null;
                     Assert.That(controller.VisibleSpeciesCount, Is.EqualTo(151));
                     Assert.That(pageRoot.Q<Label>("pokedex-title").text, Is.EqualTo(PokemonPokedexText.Get("title", locale)));
-                    Assert.That(list.Q<VisualElement>(className: "pokedex-species-tile"), Is.Not.Null);
+                    VisualElement firstTile = list.Query<VisualElement>(className: "pokedex-species-tile").ToList()
+                        .FirstOrDefault(tile => tile.Q<Label>(className: "pokedex-row__number")?.text == "#001");
+                    Assert.That(firstTile, Is.Not.Null);
+                    yield return WaitForSpeciesPreview(firstTile);
                     if (capture != null)
-                        yield return capture.Capture("pokedex-grid", "Generation 1 grid; installed taxonomy; locale=" + locale, list);
+                        yield return capture.Capture("pokedex-grid", "Generation 1 grid; installed artwork ready; locale=" + locale, list);
 
                     Assert.That(controller.OpenSpecies("pokemon-species:25"), Is.True);
                     yield return null;
@@ -670,6 +701,26 @@ namespace Gacha.Tests.PlayMode
             }
         }
 
+        private static IEnumerator WaitForSpeciesPreview(VisualElement tile)
+        {
+            VisualElement preview = tile.Q<VisualElement>(className: "pokedex-species-preview");
+            VisualElement image = preview.Q<VisualElement>("async-card-image");
+            Assert.That(image, Is.Not.Null);
+            float deadline = Time.realtimeSinceStartup + 5f;
+            while (!image.ClassListContains("is-ready") && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(image.ClassListContains("is-ready"), Is.True);
+            Assert.That(image.Q<VisualElement>("card-art").resolvedStyle.backgroundImage.texture, Is.Not.Null);
+            Assert.That(image.Q<VisualElement>("card-image-retry"), Is.Null);
+            Assert.That(preview.worldBound.height, Is.GreaterThan(48f));
+        }
+
+        private static bool IsTouchTarget(VisualElement tile)
+        {
+            VisualElement picked = tile.panel?.Pick(tile.worldBound.center);
+            return picked != null && (ReferenceEquals(picked, tile) || tile.Contains(picked));
+        }
+
         private static IEnumerator WaitForLocalizedNavigation(VisualElement root, string locale)
         {
             var selected = LocalizationSettings.AvailableLocales.GetLocale(locale);
@@ -680,10 +731,10 @@ namespace Gacha.Tests.PlayMode
             Assert.That(table.Result.LocaleIdentifier.Code, Is.EqualTo(locale));
             var keys = new Dictionary<string, string>
             {
-                ["nav-home"] = "home.nav.home",
-                ["nav-gacha"] = "main_menu.action.gacha",
-                ["nav-collection"] = "main_menu.action.collection",
-                ["nav-content"] = "main_menu.action.content",
+                ["nav-home"] = "home.nav.showcase",
+                ["nav-collection"] = "home.nav.collection",
+                ["nav-pokedex"] = "home.nav.pokedex",
+                ["nav-content"] = "home.action.library",
                 ["nav-settings"] = "main_menu.action.settings"
             };
             var expected = new Dictionary<Label, string>();

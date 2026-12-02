@@ -429,7 +429,7 @@ namespace Gacha.Presentation
             foreach (string name in classes) element.AddToClassList(name);
             return element;
         }
-        private static void AddNavIcon(MobileActionControl action, string kind) =>
+        internal static void AddNavIcon(MobileActionControl action, string kind) =>
             action.Root.Insert(0, new HomeIcon(kind));
         private void OnUiLanguageChanged(string _) => RefreshText();
         private void OnSelectedLocaleChanged(Locale _) => RefreshText();

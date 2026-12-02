@@ -138,7 +138,6 @@ public sealed class CollectionViewController : MonoBehaviour
     private MobileSheetPresenter detailSheet;
     private MobileSheetPresenter filterSheet;
     private MobileActionControl menuAction;
-    private MobileActionControl pokedexAction;
     private MobileActionControl manageContentAction;
     private MobileActionControl backToSetsAction;
     private MobileActionControl closeDetailsAction;
@@ -250,7 +249,6 @@ public sealed class CollectionViewController : MonoBehaviour
         primaryNavigation?.Dispose();
         primaryNavigation = null;
         DisposeAction(ref menuAction);
-        DisposeAction(ref pokedexAction);
         DisposeAction(ref manageContentAction);
         DisposeAction(ref backToSetsAction);
         DisposeAction(ref closeDetailsAction);
@@ -360,6 +358,11 @@ public sealed class CollectionViewController : MonoBehaviour
     {
         if (destination == MobileDestination.Collection || navigationRequested || destroyed)
             return;
+        if (destination == MobileDestination.Pokedex)
+        {
+            pokedexController?.Open();
+            return;
+        }
 
         navigationRequested = true;
         filterSheet?.HideImmediately();
@@ -486,19 +489,12 @@ public sealed class CollectionViewController : MonoBehaviour
             string.Empty,
             () => TryHandleBack(),
             MobileActionTone.Quiet);
-        pokedexAction = new MobileActionControl(
-            "collection-pokedex-button",
-            string.Empty,
-            () => pokedexController?.Open(),
-            MobileActionTone.Standard);
+        primaryNavigation = MobilePrimaryNavigation.CreateCollectionBar(MobileDestination.Collection, NavigatePrimary);
         VisualElement collectionTools = Required<VisualElement>("collection-tools");
-        collectionTools.Add(pokedexAction.Root);
+        collectionTools.Add(primaryNavigation.GetAction(MobileDestination.Content).Root);
         collectionTools.RemoveFromHierarchy();
         headerScroll.Add(collectionTools);
         mobileTopBar.AddAction(menuAction);
-        primaryNavigation = new MobilePrimaryNavigation(
-            MobileDestination.Collection,
-            NavigatePrimary);
         primaryNavigation.AttachSettingsAction(mobileTopBar);
         mobilePageShell.BottomNavigationSlot.Add(primaryNavigation.BottomNavigation.Root);
         errorPresenter = new PlayerUiErrorPresenter(
@@ -705,7 +701,6 @@ public sealed class CollectionViewController : MonoBehaviour
         accessibility.Text("title", mobileTopBar.Title, true);
         accessibility.Text("status", browserStatus);
         accessibility.Action("back", menuAction);
-        accessibility.Action("pokedex", pokedexAction);
         accessibility.Text("empty", zeroContentText);
         accessibility.Action("manage-content", manageContentAction);
         accessibility.Text("error-title", Required<Label>("collection-error-title"), true);
@@ -1539,9 +1534,6 @@ public sealed class CollectionViewController : MonoBehaviour
         manageContentAction.SetLabel(CardUiText.Get("common.action.manage_content"));
         errorPresenter?.RefreshLanguage();
         zeroContentText.text = CardUiText.Get("collection.status.no_content");
-        pokedexAction.SetLabel(PokemonPokedexText.Get(
-            "title",
-            ApplicationServices.Languages.UiLanguageId));
         backToSetsAction.SetLabel(CardUiText.Get("collection.action.all_sets"));
         closeDetailsAction.SetLabel(CardUiText.Get("common.action.close"));
         openFiltersAction.SetLabel(CardUiText.Get("collection.action.filters"));
@@ -1760,7 +1752,6 @@ public sealed class CollectionViewController : MonoBehaviour
         if (body != null)
             body.pickingMode = available ? PickingMode.Position : PickingMode.Ignore;
         menuAction?.SetEnabled(available);
-        pokedexAction?.SetEnabled(available);
         manageContentAction?.SetEnabled(available);
         errorRetryAction?.SetEnabled(available);
         errorManageAction?.SetEnabled(available);

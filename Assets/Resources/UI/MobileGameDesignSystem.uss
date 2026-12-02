@@ -251,6 +251,46 @@
     margin-right: 4px;
 }
 
+.mobile-bottom-navigation.collection-navigation {
+    padding: 10px 14px;
+    border-width: 0;
+    border-radius: 28px;
+    background-color: var(--home-navigation);
+}
+
+.collection-navigation .mobile-bottom-navigation__item {
+    flex-direction: column;
+    min-height: 90px;
+    padding: 8px 12px;
+    border-width: 0;
+    border-radius: 24px;
+    background-color: var(--home-transparent);
+}
+
+.collection-navigation .collection-navigation__selected {
+    background-color: var(--home-selected);
+}
+
+.collection-navigation .mobile-action__label {
+    color: var(--home-text);
+}
+
+.collection-navigation .collection-navigation__selected .mobile-action__label {
+    color: var(--home-accent-ink);
+}
+
+.collection-navigation .mobile-action__selection-indicator {
+    height: 2px;
+    background-color: var(--home-accent);
+}
+
+.collection-navigation .home-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    margin-bottom: 4px;
+}
+
 .mobile-card,
 .mobile-state-card,
 .mobile-progress {

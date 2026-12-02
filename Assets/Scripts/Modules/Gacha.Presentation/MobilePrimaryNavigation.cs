@@ -48,6 +48,20 @@ namespace Gacha.Presentation
         public MobileBottomNavigation BottomNavigation { get; }
         public int Count => BottomNavigation.Count;
 
+        public static MobilePrimaryNavigation CreateCollectionBar(
+            MobileDestination selected, Action<MobileDestination> navigate)
+        {
+            var navigation = new MobilePrimaryNavigation(selected, navigate,
+                MobileDestination.Home, MobileDestination.Collection, MobileDestination.Pokedex);
+            navigation.BottomNavigation.Root.AddToClassList("collection-navigation");
+            MobileHomePresenter.AddNavIcon(navigation.GetAction(MobileDestination.Home), "home");
+            MobileHomePresenter.AddNavIcon(navigation.GetAction(MobileDestination.Collection), "cards");
+            MobileHomePresenter.AddNavIcon(navigation.GetAction(MobileDestination.Pokedex), "book");
+            navigation.SelectDestination(selected);
+            navigation.RefreshText();
+            return navigation;
+        }
+
         public void AttachSettingsAction(MobileTopBar topBar)
         {
             if (topBar == null)
@@ -73,7 +87,9 @@ namespace Gacha.Presentation
 
         public void SetPending(MobileDestination destination)
         {
-            SelectDestination(destination);
+            if (Array.IndexOf(visibleDestinations, destination) >= 0 ||
+                !BottomNavigation.Root.ClassListContains("collection-navigation"))
+                SelectDestination(destination);
             MobileActionControl pendingAction = GetAction(destination);
             foreach (MobileActionControl action in actions)
             {
@@ -94,16 +110,27 @@ namespace Gacha.Presentation
 
         public void RefreshText()
         {
-            GetAction(MobileDestination.Home).SetLabel(CardUiText.Get("home.nav.home"));
+            bool collectionBar = BottomNavigation.Root.ClassListContains("collection-navigation");
+            GetAction(MobileDestination.Home).SetLabel(CardUiText.Get(
+                collectionBar ? "home.nav.showcase" : "home.nav.home"));
             GetAction(MobileDestination.Gacha).SetLabel(CardUiText.Get("main_menu.action.gacha"));
-            GetAction(MobileDestination.Collection).SetLabel(CardUiText.Get("main_menu.action.collection"));
-            GetAction(MobileDestination.Content).SetLabel(CardUiText.Get("main_menu.action.content"));
+            GetAction(MobileDestination.Collection).SetLabel(CardUiText.Get(
+                collectionBar ? "home.nav.collection" : "main_menu.action.collection"));
+            GetAction(MobileDestination.Content).SetLabel(CardUiText.Get(
+                collectionBar ? "home.action.library" : "main_menu.action.content"));
             GetAction(MobileDestination.Settings).SetLabel(CardUiText.Get("main_menu.action.settings"));
             GetAction(MobileDestination.Pokedex).SetLabel(CardUiText.Get("home.nav.pokedex"));
         }
 
-        private void SelectDestination(MobileDestination destination) =>
+        private void SelectDestination(MobileDestination destination)
+        {
             BottomNavigation.Select(Array.IndexOf(visibleDestinations, destination));
+            if (BottomNavigation.Root.ClassListContains("collection-navigation"))
+            {
+                foreach (MobileDestination item in visibleDestinations)
+                    GetAction(item).Root.EnableInClassList("collection-navigation__selected", item == destination);
+            }
+        }
 
         public void SetEnabled(bool enabled)
         {

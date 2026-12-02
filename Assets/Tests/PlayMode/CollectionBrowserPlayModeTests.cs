@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Gacha.Application;
 using Gacha.Domain;
+using Gacha.Pokemon.Presentation;
 using Gacha.Presentation;
 using NUnit.Framework;
 using UnityEngine;
@@ -37,7 +38,7 @@ namespace Gacha.Tests.PlayMode
                 VisualElement root = document.rootVisualElement;
 
                 Assert.That((int)GetProperty(controller, "InstalledSetCount"), Is.Zero);
-                Assert.That(root.Q<VisualElement>("mobile-bottom-navigation").childCount, Is.EqualTo(4));
+                AssertCollectionNavigation(root);
                 Assert.That(root.Q<VisualElement>("nav-collection")
                     .Q<VisualElement>("action-selection-indicator").ClassListContains("is-selected"), Is.True);
                 VisualElement manage = root.Q<VisualElement>("collection-manage-content-button");
@@ -53,7 +54,7 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 Assert.That(routedScene, Is.EqualTo("006_ContentScene"));
                 Assert.That((bool)GetProperty(controller, "NavigationPending"), Is.True);
-                Assert.That(root.Q<VisualElement>("nav-content")
+                Assert.That(root.Q<VisualElement>("nav-collection")
                     .Q<VisualElement>("action-selection-indicator").ClassListContains("is-selected"), Is.True);
             }
             finally
@@ -94,7 +95,15 @@ namespace Gacha.Tests.PlayMode
 
                 Assert.That(documentRoot.Q<VisualElement>("safe-area")
                     .ClassListContains("safe-area-bound"), Is.True);
-                Assert.That(documentRoot.Q<VisualElement>("mobile-bottom-navigation").childCount, Is.EqualTo(4));
+                AssertCollectionNavigation(documentRoot);
+                var pokedex = UnityEngine.Object.FindFirstObjectByType<PokemonPokedexController>();
+                Assert.That(pokedex, Is.Not.Null);
+                SendTap(documentRoot.Q<VisualElement>("nav-pokedex"));
+                Assert.That(pokedex.IsOpen, Is.True);
+                Assert.That(routedScenes, Is.Empty);
+                UIDocument pokedexDocument = pokedex.GetComponent<UIDocument>();
+                SendTap(pokedexDocument.rootVisualElement.Q<VisualElement>("nav-collection"));
+                Assert.That(pokedex.IsOpen, Is.False);
                 ListView setList = documentRoot.Q<ListView>("set-list");
                 ListView cardList = documentRoot.Q<ListView>("card-list");
                 Assert.That(setList.virtualizationMethod, Is.EqualTo(CollectionVirtualizationMethod.DynamicHeight));
@@ -131,7 +140,7 @@ namespace Gacha.Tests.PlayMode
                 AssertContained(safeContent,
                     pageRoot.Q<VisualElement>("mobile-bottom-navigation").worldBound,
                     "bottom navigation");
-                foreach (string destination in new[] { "home", "gacha", "collection", "content" })
+                foreach (string destination in new[] { "home", "collection", "pokedex" })
                 {
                     VisualElement nav = pageRoot.Q<VisualElement>("nav-" + destination);
                     Assert.That(nav.worldBound.height, Is.GreaterThanOrEqualTo(48f), destination);
@@ -144,6 +153,9 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(settings.worldBound.width, Is.GreaterThanOrEqualTo(48f));
                 Assert.That(settings.worldBound.height, Is.GreaterThanOrEqualTo(48f));
                 AssertContained(topBar.worldBound, settings.worldBound, "top-bar settings");
+                VisualElement content = pageRoot.Q<VisualElement>("nav-content");
+                Assert.That(content.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                AssertContained(safeContent, content.worldBound, "page content entry");
 
                 ApplicationServices.Languages.SelectUiLanguage("ja");
                 float deadline = Time.realtimeSinceStartup + 3f;
@@ -608,6 +620,17 @@ namespace Gacha.Tests.PlayMode
                     originalAnimationSpeed,
                     originalSound);
             }
+        }
+
+        private static void AssertCollectionNavigation(VisualElement root)
+        {
+            VisualElement navigation = root.Q<VisualElement>("mobile-bottom-navigation");
+            Assert.That(navigation.Children().Select(item => item.name),
+                Is.EqualTo(new[] { "nav-home", "nav-collection", "nav-pokedex" }));
+            Assert.That(navigation.Children().Single(item => item.ClassListContains("collection-navigation__selected"))
+                .name, Is.EqualTo("nav-collection"));
+            Assert.That(root.Q<VisualElement>("collection-tools").Contains(root.Q<VisualElement>("nav-content")),
+                Is.True);
         }
 
         private static Type FindControllerType() => AppDomain.CurrentDomain.GetAssemblies()

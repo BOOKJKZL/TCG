@@ -72,6 +72,9 @@ namespace Gacha.Presentation
             Action("navigation/home", navigation.GetAction(MobileDestination.Home));
             Action("navigation/gacha", navigation.GetAction(MobileDestination.Gacha));
             Action("navigation/collection", navigation.GetAction(MobileDestination.Collection));
+            MobileActionControl pokedex = navigation.GetAction(MobileDestination.Pokedex);
+            if (pokedex.Root.parent != null)
+                Action("navigation/pokedex", pokedex);
             Action("navigation/content", navigation.GetAction(MobileDestination.Content));
             Action("navigation/settings", navigation.GetAction(MobileDestination.Settings));
         }

@@ -19,6 +19,7 @@ namespace Gacha.Presentation
     public sealed class AsyncCardImageView : IDisposable
     {
         private readonly ICardTextureCache cache;
+        private readonly bool decorative;
         private readonly VisualElement art;
         private readonly Label status;
         private readonly VisualElement retry;
@@ -31,14 +32,23 @@ namespace Gacha.Presentation
         private bool disposed;
         private ContentImageLoadStatus lastFailureStatus;
 
-        public AsyncCardImageView(ICardTextureCache cache)
+        public AsyncCardImageView(ICardTextureCache cache, bool decorative = false)
         {
             this.cache = cache ?? throw new ArgumentNullException(nameof(cache));
+            this.decorative = decorative;
 
             Element = new VisualElement { name = "async-card-image" };
             Element.AddToClassList("async-card-image");
             art = new VisualElement { name = "card-art" };
             art.AddToClassList("async-card-image__art");
+            Element.Add(art);
+            if (decorative)
+            {
+                Element.pickingMode = PickingMode.Ignore;
+                art.pickingMode = PickingMode.Ignore;
+                SetState(AsyncCardImageState.Empty);
+                return;
+            }
             status = new Label { name = "card-image-status" };
             status.AddToClassList("async-card-image__status");
             retry = new VisualElement { name = "card-image-retry" };
@@ -52,7 +62,6 @@ namespace Gacha.Presentation
                 playFeedback: false,
                 showPressWhenUnavailable: false,
                 fallbackLabelClass: "async-card-image__retry-label");
-            Element.Add(art);
             Element.Add(status);
             Element.Add(retry);
             typography = MobileTypography.Bind(Element, MobileTypographyProfiles.CardImage);
@@ -64,8 +73,8 @@ namespace Gacha.Presentation
         public PrintingDefinition Printing { get; private set; }
         public AsyncCardImageState State { get; private set; }
         public Task CurrentLoadTask { get; private set; } = Task.CompletedTask;
-        public bool RetryVisible => retry.style.display.value == DisplayStyle.Flex;
-        public string StatusText => status.text;
+        public bool RetryVisible => !decorative && retry.style.display.value == DisplayStyle.Flex;
+        public string StatusText => status?.text ?? string.Empty;
 
         public void Bind(PrintingDefinition printing)
         {
@@ -91,7 +100,7 @@ namespace Gacha.Presentation
 
         public void Retry()
         {
-            if (disposed || Printing == null)
+            if (disposed || decorative || Printing == null)
                 return;
 
             UIFeedbackService.Play(FeedbackCue.Confirm);
@@ -103,10 +112,11 @@ namespace Gacha.Presentation
             if (disposed)
                 return;
             disposed = true;
-            CardUiText.TextChanged -= RefreshLocalizedText;
+            if (!decorative)
+                CardUiText.TextChanged -= RefreshLocalizedText;
             UnbindInternal();
-            retryAction.Dispose();
-            typography.Dispose();
+            retryAction?.Dispose();
+            typography?.Dispose();
         }
 
         private void StartLoad(bool userInitiated)
@@ -154,7 +164,8 @@ namespace Gacha.Presentation
 
             lastFailureStatus = result.Status;
             result.Dispose();
-            status.text = FailureMessage(lastFailureStatus);
+            if (!decorative)
+                status.text = FailureMessage(lastFailureStatus);
             SetState(AsyncCardImageState.Failed, preserveStatus: true);
             if (userInitiated)
                 UIFeedbackService.Play(FeedbackCue.Error);
@@ -173,10 +184,12 @@ namespace Gacha.Presentation
         private void SetState(AsyncCardImageState state, bool preserveStatus = false)
         {
             State = state;
-            retryAction.SetLabel(CardUiText.Get("common.action.retry"));
             Element.EnableInClassList("is-loading", state == AsyncCardImageState.Loading);
             Element.EnableInClassList("is-ready", state == AsyncCardImageState.Ready);
             Element.EnableInClassList("is-failed", state == AsyncCardImageState.Failed);
+            if (decorative)
+                return;
+            retryAction.SetLabel(CardUiText.Get("common.action.retry"));
             retry.style.display = state == AsyncCardImageState.Failed
                 ? DisplayStyle.Flex
                 : DisplayStyle.None;
@@ -192,7 +205,7 @@ namespace Gacha.Presentation
         private void StartPulse()
         {
             StopPulse();
-            if (UIFeedbackService.ReduceMotion)
+            if (decorative || UIFeedbackService.ReduceMotion)
                 return;
 
             pulse = Element.schedule.Execute(() =>
