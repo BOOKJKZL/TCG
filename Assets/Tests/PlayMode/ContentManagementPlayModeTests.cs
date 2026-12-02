@@ -380,14 +380,14 @@ namespace Gacha.Tests.PlayMode
                 VisualElement languageInput = languageFilter.Q<VisualElement>(className: "unity-base-popup-field__input");
                 Assert.That(languageFilter.value, Is.Not.Empty);
                 Assert.That(languageInput.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                AssertLanguageChoicesFit(languageFilter, languageInput);
                 if (visualCapture != null)
                     yield return visualCapture.Capture("content-ready", "ready-offline-cached-catalog", pageRoot);
                 viewport.style.width = 1080f;
                 safeAreaRoot.RemoveFromClassList("mobile-layout--compact");
                 yield return null;
                 yield return null;
-                Assert.That(languageInput.worldBound.width, Is.GreaterThanOrEqualTo(125f),
-                    "The caption must leave enough room in the wide dropdown to show its current language.");
+                AssertLanguageChoicesFit(languageFilter, languageInput);
                 viewport.style.width = 720f;
                 safeAreaRoot.AddToClassList("mobile-layout--compact");
                 yield return null;
@@ -1210,6 +1210,19 @@ namespace Gacha.Tests.PlayMode
                     Assert.That(actual[index].width, Is.EqualTo(expectedGeometry[index].width).Within(2f), controls[index].name);
                     Assert.That(actual[index].height, Is.EqualTo(expectedGeometry[index].height).Within(2f), controls[index].name);
                 }
+            }
+        }
+
+        private static void AssertLanguageChoicesFit(DropdownField field, VisualElement input)
+        {
+            var value = input.Q<TextElement>(className: "unity-base-popup-field__text");
+            Assert.That(value, Is.Not.Null);
+            foreach (string choice in field.choices)
+            {
+                float width = value.MeasureTextSize(choice, 0f, VisualElement.MeasureMode.Undefined,
+                    0f, VisualElement.MeasureMode.Undefined).x;
+                Assert.That(width, Is.LessThanOrEqualTo(value.contentRect.width + 1f), choice);
+                Assert.That(width + 28f, Is.LessThanOrEqualTo(input.contentRect.width), choice);
             }
         }
 

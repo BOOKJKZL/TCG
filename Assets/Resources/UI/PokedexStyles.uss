@@ -496,7 +496,13 @@
 }
 
 .pokedex-card-sort {
-    width: 326px;
+    width: 320px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.pokedex-card-sort .unity-base-field__label {
+    min-width: 0;
 }
 
 .pokedex-card-empty-state {

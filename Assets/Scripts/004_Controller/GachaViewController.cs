@@ -443,8 +443,8 @@ public sealed class GachaViewController : MonoBehaviour
 
             IsReady = true;
             RebuildProducts();
-            RefreshLocalizedChrome();
             ShowSelectionPage();
+            RefreshLocalizedChrome();
             ApplyHomeProductRequest();
             if (!contentLanguageSubscribed)
             {
@@ -1660,9 +1660,6 @@ public sealed class GachaViewController : MonoBehaviour
             CardUiText.Format("gacha.pack.selection", index, count));
         revealAllAction?.SetLabel(CardUiText.Get("gacha.action.reveal_all"));
         backToProductsAction?.SetLabel(CardUiText.Get("gacha.action.all_products"));
-        openAgainAction?.SetLabel(preparedProductCount == 1
-            ? CardUiText.Get("gacha.action.open_another")
-            : CardUiText.Get("gacha.action.open_ten_again"));
         summaryCollectionAction?.SetLabel(CardUiText.Get("home.collection.title"));
         primaryNavigation?.RefreshText();
         RefreshOddsHeading();
@@ -2081,6 +2078,9 @@ public sealed class GachaViewController : MonoBehaviour
     {
         if (currentBatchOutcome == null)
             return;
+        openAgainAction.SetLabel(CardUiText.Get(preparedProductCount == 1
+            ? "gacha.action.open_another"
+            : "gacha.action.open_ten_again"));
         summaryTitle.text = preparedProductCount == 1
             ? CardUiText.Get("gacha.summary.title")
             : CardUiText.Get("gacha.summary.batch_title");

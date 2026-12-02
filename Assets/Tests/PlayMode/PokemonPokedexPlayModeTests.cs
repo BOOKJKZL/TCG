@@ -541,6 +541,13 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(fallbackStatus.worldBound.yMin, Is.GreaterThanOrEqualTo(fallbackNumber.worldBound.yMax));
                 Assert.That(root.Q<VisualElement>("pokedex-art-slot").Q<VisualElement>("async-card-image")
                     .resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                var sort = root.Q<DropdownField>("pokedex-card-sort");
+                var sortText = sort.Q<TextElement>(className: "unity-base-popup-field__text");
+                Assert.That(sortText, Is.Not.Null);
+                Assert.That(sort.value, Is.EqualTo("Set / card number"));
+                float sortWidth = sortText.MeasureTextSize(sort.value, 0f, VisualElement.MeasureMode.Undefined,
+                    0f, VisualElement.MeasureMode.Undefined).x;
+                Assert.That(sortWidth, Is.LessThanOrEqualTo(sortText.contentRect.width + 1f));
                 var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
                     .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
                 Assert.That(session.TryActivate("pokedex/close"), Is.True);

@@ -1531,7 +1531,7 @@ namespace Gacha.Pokemon.Presentation
             {
                 if (!IsOpen || showingDetails || MobileAccessibility.RequestFocus(target) || --remainingAttempts == 0)
                     CancelSpeciesFocusRestore();
-            }).Every(24);
+            }).StartingIn(24).Every(24);
         }
 
         private void CancelSpeciesFocusRestore()

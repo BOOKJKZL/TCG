@@ -42,7 +42,23 @@
     min-height: 48px;
 }
 
+.content-management.collection-theme #content-language-filter {
+    width: 360px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.content-management.collection-theme #content-language-filter .unity-base-field__label {
+    width: auto;
+    min-width: 0;
+    white-space: normal;
+}
+
 .content-management.collection-theme .mobile-layout--compact .content-management__filter {
+    width: 100%;
+}
+
+.content-management.collection-theme .mobile-layout--compact #content-language-filter {
     width: 100%;
 }
 

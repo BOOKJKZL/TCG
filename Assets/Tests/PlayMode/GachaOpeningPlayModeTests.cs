@@ -110,6 +110,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(productCount, Is.GreaterThanOrEqualTo(5));
 
                 UIDocument document = controller.GetComponent<UIDocument>();
+                Assert.That(document.rootVisualElement.Q<Label>("gacha-status").text, Is.Empty,
+                    "A ready pack selector must clear its loading status.");
                 var confirmation = GetPrivateField(controller, "confirmationPresenter") as MobileConfirmationPresenter;
                 Assert.That(confirmation, Is.Not.Null);
                 Assert.That(document.rootVisualElement.Q<VisualElement>("safe-area")
@@ -597,6 +599,7 @@ namespace Gacha.Tests.PlayMode
                 yield return WaitForLocalizedUi(() => document.rootVisualElement.Q<Label>("summary-title").text == "Pack complete", "English summary title");
                 Assert.That(document.rootVisualElement.Q<Label>("summary-title").text, Is.EqualTo("Pack complete"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-metadata").text, Does.Contain("cards"));
+                Assert.That(ActionText(document.rootVisualElement, "open-again-button"), Is.EqualTo("Open another"));
 
                 string frozenLanguage = (string)GetProperty(controller, "FrozenContentLanguageId");
                 string firstSummaryName = document.rootVisualElement
@@ -734,6 +737,7 @@ namespace Gacha.Tests.PlayMode
                     Is.EqualTo("Batch complete"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-metadata").text,
                     Does.Contain("10 packs").And.Contain("110 cards"));
+                Assert.That(ActionText(document.rootVisualElement, "open-again-button"), Is.EqualTo("Open 10 again"));
                 Assert.That(resultPreviews.Count, Is.EqualTo(3));
                 AssertSummaryReadingOrder(document.rootVisualElement, accessibility, 110);
                 yield return WaitForResultThumbnail(resultsList[0]);
@@ -882,6 +886,21 @@ namespace Gacha.Tests.PlayMode
                     Assert.That(cards.Values.Sum(), Is.EqualTo(2 + cardCount));
                     Assert.That(save.InventoryField<HashSet<string>>("UnseenPrintings"), Is.EquivalentTo(cards.Keys));
                     save.VerifyReload(1);
+
+                    yield return WaitForLocalizedUi(() => (string)GetProperty(controller, "CurrentStage") == "Revealing",
+                        "The committed pack must reach the reveal stage.");
+                    Assert.That(InvokeBool(controller, "RevealAllCards"), Is.True);
+                    yield return null;
+                    VisualElement root = controller.GetComponent<UIDocument>().rootVisualElement;
+                    ScrollView results = root.Q<ScrollView>("summary-list");
+                    Assert.That(results.childCount, Is.EqualTo(cardCount));
+                    foreach (VisualElement row in results.Children())
+                    {
+                        VisualElement thumbnail = row.Q<VisualElement>(className: "gacha-summary-row__thumbnail");
+                        Assert.That(thumbnail, Is.Not.Null);
+                        Assert.That(thumbnail.childCount, Is.Zero, "The missing image must leave the visible placeholder.");
+                        Assert.That(row.Q<Label>(className: "gacha-summary-row__name").text, Is.Not.Empty);
+                    }
                 }
                 finally
                 {

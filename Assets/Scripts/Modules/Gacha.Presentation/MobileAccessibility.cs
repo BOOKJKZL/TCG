@@ -353,9 +353,10 @@ namespace Gacha.Presentation
         public bool RequestFocus(string semanticId)
         {
             Refresh();
-            if (disposed || !Model.RequestFocus(semanticId))
+            Rect bounds = Frame(semanticId);
+            if (bounds.width <= 0f || bounds.height <= 0f || !Model.RequestFocus(semanticId))
                 return false;
-            Native.Update(Model, false);
+            Native.Update(Model, true);
             return true;
         }
 
