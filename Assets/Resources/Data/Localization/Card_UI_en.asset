@@ -1721,6 +1721,34 @@ MonoBehaviour:
     m_Localized: "Return to game"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445950
+    m_Localized: "Sync incomplete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445951
+    m_Localized: "Try again"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445952
+    m_Localized: "The sync did not finish."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445953
+    m_Localized: "Your local collection is still available. You can return to the game and review the conflict later."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445954
+    m_Localized: "The local save could not be verified. Check your saves before trying again."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445955
+    m_Localized: "Sync conflict still pending"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445956
+    m_Localized: "Retry"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

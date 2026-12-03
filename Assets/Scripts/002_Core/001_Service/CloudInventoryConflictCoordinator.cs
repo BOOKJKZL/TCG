@@ -59,22 +59,25 @@ public sealed class InventoryConflictPreparation
 
 public sealed class InventoryConflictResolutionResult
 {
-    private InventoryConflictResolutionResult(bool succeeded, InventoryData resolved, string error)
+    private InventoryConflictResolutionResult(
+        bool succeeded, InventoryData resolved, string error, bool localProgressRestored)
     {
         Succeeded = succeeded;
         Resolved = resolved;
         Error = error;
+        LocalProgressRestored = localProgressRestored;
     }
 
     public bool Succeeded { get; }
     public InventoryData Resolved { get; }
     public string Error { get; }
+    public bool LocalProgressRestored { get; }
 
     public static InventoryConflictResolutionResult Success(InventoryData resolved) =>
-        new InventoryConflictResolutionResult(true, resolved, null);
+        new InventoryConflictResolutionResult(true, resolved, null, false);
 
-    public static InventoryConflictResolutionResult Failure(string error) =>
-        new InventoryConflictResolutionResult(false, null, error);
+    public static InventoryConflictResolutionResult Failure(string error, bool localProgressRestored = false) =>
+        new InventoryConflictResolutionResult(false, null, error, localProgressRestored);
 }
 
 public interface IInventoryConflictTarget
@@ -176,7 +179,7 @@ public sealed class CloudInventoryConflictCoordinator
             }
 
             pendingLocal = Clone(original);
-            return InventoryConflictResolutionResult.Failure(exception.Message);
+            return InventoryConflictResolutionResult.Failure(exception.Message, localProgressRestored: true);
         }
         finally
         {

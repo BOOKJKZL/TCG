@@ -785,15 +785,13 @@ public sealed class MainMenuBackController : MonoBehaviour
             {
                 Debug.LogWarning("Cloud conflict safety backup failed: " + exception);
                 EndBusy(CloudAction(choice));
-                cloudStatusKey = "settings.cloud.status.backup_failed_safe";
-                cloudStatusError = true;
-                UIFeedbackService.Play(FeedbackCue.Error);
-                RefreshAll();
+                ShowCloudResolutionFailure("settings.cloud.status.backup_failed_safe");
                 return;
             }
         }
 
         MobileSettingsOperationResult result;
+        bool restoredLocalProgress = false;
         try
         {
             if (operationOverridesForTests?.ResolveCloud != null)
@@ -806,6 +804,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                     choice,
                     new UnityInventoryConflictTarget());
                 result = new MobileSettingsOperationResult(resolved.Succeeded, developerDetail: resolved.Error);
+                restoredLocalProgress = resolved.LocalProgressRestored;
             }
         }
         catch (Exception exception)
@@ -814,10 +813,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                 return;
             Debug.LogWarning("Cloud conflict resolution failed: " + exception);
             EndBusy(CloudAction(choice));
-            cloudStatusKey = "settings.cloud.status.failed_safe";
-            cloudStatusError = true;
-            UIFeedbackService.Play(FeedbackCue.Error);
-            RefreshAll();
+            ShowCloudResolutionFailure("settings.cloud.failure.unverified");
             return;
         }
         if (!CanComplete(generation))
@@ -840,10 +836,19 @@ public sealed class MainMenuBackController : MonoBehaviour
         else
         {
             Debug.LogWarning("Cloud conflict resolution failed: " + result?.DeveloperDetail);
-            cloudStatusKey = "settings.cloud.status.failed_safe";
-            cloudStatusError = true;
-            UIFeedbackService.Play(FeedbackCue.Error);
+            ShowCloudResolutionFailure(restoredLocalProgress
+                ? "settings.cloud.failure.local_preserved" : "settings.cloud.failure.unverified");
+            return;
         }
+        RefreshAll();
+    }
+
+    private void ShowCloudResolutionFailure(string noticeKey)
+    {
+        cloudStatusKey = noticeKey;
+        cloudStatusError = true;
+        UIFeedbackService.Play(FeedbackCue.Error);
+        presenter.ShowCloudFailure(noticeKey);
         RefreshAll();
     }
 

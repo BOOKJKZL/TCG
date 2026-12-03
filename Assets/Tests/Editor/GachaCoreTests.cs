@@ -141,8 +141,26 @@ public class GachaCoreTests
             target);
 
         Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.LocalProgressRestored, Is.True);
         Assert.That(target.Current.Cards, Does.ContainKey("local-card"));
         Assert.That(target.Current.Cards, Does.Not.ContainKey("cloud-card"));
+        Assert.That(target.ApplyCount, Is.EqualTo(2));
+        Assert.That(coordinator.HasPending, Is.True);
+    }
+
+    [Test]
+    public async Task CloudConflict_RollbackErrorDoesNotReportLocalProgressRestored()
+    {
+        InventoryData local = CreateConflictInventory("local-card", 2, 200, "local-transaction");
+        InventoryData cloud = CreateConflictInventory("cloud-card", 3, 100, "cloud-transaction");
+        var coordinator = new CloudInventoryConflictCoordinator();
+        coordinator.Prepare(local, cloud, true);
+        var target = new MemoryConflictTarget(local, false, failRollback: true);
+
+        InventoryConflictResolutionResult result = await coordinator.ResolveAsync(InventoryConflictChoice.UseCloud, target);
+
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.LocalProgressRestored, Is.False);
         Assert.That(target.ApplyCount, Is.EqualTo(2));
         Assert.That(coordinator.HasPending, Is.True);
     }
@@ -196,11 +214,13 @@ public class GachaCoreTests
     private sealed class MemoryConflictTarget : IInventoryConflictTarget
     {
         private readonly bool cloudSaveResult;
+        private readonly bool failRollback;
 
-        public MemoryConflictTarget(InventoryData current, bool cloudSaveResult)
+        public MemoryConflictTarget(InventoryData current, bool cloudSaveResult, bool failRollback = false)
         {
             Current = CloudInventoryConflictCoordinator.Clone(current);
             this.cloudSaveResult = cloudSaveResult;
+            this.failRollback = failRollback;
         }
 
         public InventoryData Current { get; private set; }
@@ -212,6 +232,8 @@ public class GachaCoreTests
         public void ApplyLocal(InventoryData inventory)
         {
             ApplyCount++;
+            if (failRollback && ApplyCount == 2)
+                throw new System.IO.IOException("The isolated rollback write failed.");
             Current = CloudInventoryConflictCoordinator.Clone(inventory);
         }
 

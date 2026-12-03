@@ -252,6 +252,8 @@ namespace Gacha.Presentation
         private readonly CollectionArtwork cloudCardImages = new CollectionArtwork();
         private bool cloudPending;
         private bool cloudResultVisible;
+        private string cloudFailureNoticeKey;
+        private const string PreservedCloudNoticeKey = "settings.cloud.failure.local_preserved";
         private readonly VisualElement recoveryTools;
         private readonly VisualElement recoveryFlow;
         private readonly VisualElement recoveryArtwork;
@@ -398,10 +400,15 @@ namespace Gacha.Presentation
             DiagnosticsDoneAction = Add("settings-diagnostics-done-slot", "settings-diagnostics-done-action",
                 () => TryCloseDiagnosticsResult(), MobileActionTone.Primary);
             IdentityAction = Add("settings-connect-slot", "settings-connect-action", callbacks.ConnectIdentity);
+            Action returnToGame = callbacks.ReturnToGame ?? requestBack;
             AccountReturnAction = Add("settings-account-return-slot", "settings-account-return-action",
-                callbacks.ReturnToGame ?? requestBack, MobileActionTone.Primary);
+                returnToGame, MobileActionTone.Primary);
             CloudDoneAction = Add("settings-cloud-done-slot", "settings-cloud-done-action",
                 () => TryCloseCloudResult(), MobileActionTone.Primary);
+            CloudRetryAction = Add("settings-cloud-retry-slot", "settings-cloud-retry-action",
+                () => TryCloseCloudResult(), MobileActionTone.Primary);
+            CloudReturnAction = Add("settings-cloud-return-slot", "settings-cloud-return-action",
+                returnToGame, MobileActionTone.Quiet);
             KeepLocalAction = Add("settings-cloud-local-slot", "settings-cloud-local-action", callbacks.KeepLocal);
             UseCloudAction = Add(
                 "settings-cloud-remote-slot",
@@ -415,7 +422,8 @@ namespace Gacha.Presentation
                 SpeedAction, WifiOnlyAction, ExportAction, ImportAction, ConfirmImportAction,
                 RetryImportAction, RecoveryFlowBackAction,
                 ExportDiagnosticsAction, ClearDiagnosticsAction, DiagnosticsDoneAction,
-                IdentityAction, AccountReturnAction, CloudDoneAction, KeepLocalAction, UseCloudAction, MergeAction
+                IdentityAction, AccountReturnAction, CloudDoneAction, CloudRetryAction, CloudReturnAction,
+                KeepLocalAction, UseCloudAction, MergeAction
             };
 
             PrimaryNavigation = new MobilePrimaryNavigation(
@@ -464,6 +472,8 @@ namespace Gacha.Presentation
             AccountSyncStatus = RequiredLabel("settings-account-sync-status");
             CloudResultHeading = RequiredLabel("settings-cloud-result-heading");
             CloudResultBody = RequiredLabel("settings-cloud-result-body");
+            CloudFailureNotice = RequiredLabel("settings-cloud-failure-notice");
+            CloudFailurePending = RequiredLabel("settings-cloud-failure-pending");
             CloudCard = RequiredElement("settings-cloud-card");
             CloudTitle = RequiredLabel("settings-cloud-title");
             CloudDescription = RequiredLabel("settings-cloud-description");
@@ -549,6 +559,11 @@ namespace Gacha.Presentation
         public Label CloudResultHeading { get; }
         public Label CloudResultBody { get; }
         public MobileActionControl CloudDoneAction { get; }
+        public MobileActionControl CloudRetryAction { get; }
+        public MobileActionControl CloudReturnAction { get; }
+        public Label CloudFailureNotice { get; }
+        public Label CloudFailurePending { get; }
+        public bool CloudFailureActive => CloudResultActive && cloudFailureNoticeKey != null;
         public bool CloudResultActive => activeSection == accountSection && cloudResultVisible;
         private bool AccountShowcase => identityState == MobileSettingsIdentityState.Connected && !cloudPending;
         public VisualElement CloudCard { get; }
@@ -624,9 +639,7 @@ namespace Gacha.Presentation
             ClearDiagnosticsAction.SetLabel(CardUiText.Get("settings.diagnostics.action.clear"));
             RefreshAccountTitle();
             AccountReturnAction.SetLabel(CardUiText.Get("settings.identity.connected.return"));
-            CloudResultHeading.text = CardUiText.Get("settings.cloud.result.heading");
-            CloudResultBody.text = CardUiText.Get("settings.cloud.result.body");
-            CloudDoneAction.SetLabel(CardUiText.Get("settings.cloud.result.done"));
+            RefreshCloudResultText();
             AccountDescription.text = CardUiText.Get("settings.account.description");
             IdentityAction.SetLabel(CardUiText.Get("settings.identity.action.connect"));
             CloudTitle.text = CardUiText.Get("settings.cloud.title");
@@ -944,8 +957,23 @@ namespace Gacha.Presentation
         {
             if (disposed || activeSection != accountSection || cloudResultVisible)
                 return;
-            cloudResultVisible = true;
             cloudCardImages.Show(source, printings, cloudArtworkSlots);
+            OpenCloudResult(null);
+        }
+
+        public void ShowCloudFailure(string noticeKey)
+        {
+            if (disposed || activeSection != accountSection || cloudResultVisible)
+                return;
+            OpenCloudResult(noticeKey);
+        }
+
+        private void OpenCloudResult(string failureNoticeKey)
+        {
+            cloudResultVisible = true;
+            cloudFailureNoticeKey = failureNoticeKey;
+            cloudResult.EnableInClassList("is-cloud-failure", CloudFailureActive);
+            RefreshCloudResultText();
             RefreshAccountLayout();
             RefreshPageTitle();
             Scroll.scrollOffset = Vector2.zero;
@@ -960,21 +988,50 @@ namespace Gacha.Presentation
         {
             if (!CloudResultActive)
                 return false;
+            bool returnToChoice = CloudFailureActive && cloudPending;
             cloudResultVisible = false;
+            cloudFailureNoticeKey = null;
             cloudCardImages.Dispose();
             RefreshAccountLayout();
             RefreshPageTitle();
             Scroll.scrollOffset = Vector2.zero;
-            AccountTitle.schedule.Execute(() =>
+            Scroll.schedule.Execute(() =>
             {
-                if (!disposed && activeSection == accountSection && !CloudResultActive)
+                if (disposed || activeSection != accountSection || CloudResultActive)
+                    return;
+                if (returnToChoice && cloudPending)
+                {
+                    Scroll.ScrollTo(CloudTitle);
+                    MobileAccessibility.RequestFocus("settings/cloud/title");
+                }
+                else
+                {
                     MobileAccessibility.RequestFocus("settings/account/title");
+                }
             }).StartingIn(32);
             return true;
         }
 
+        private void RefreshCloudResultText()
+        {
+            bool failed = CloudFailureActive;
+            CloudResultHeading.text = CardUiText.Get(failed
+                ? "settings.cloud.failure.heading" : "settings.cloud.result.heading");
+            CloudResultBody.text = CardUiText.Get(failed
+                ? "settings.cloud.failure.body" : "settings.cloud.result.body");
+            CloudFailureNotice.text = CardUiText.Get(cloudFailureNoticeKey);
+            CloudFailureNotice.EnableInClassList("is-warning",
+                failed && cloudFailureNoticeKey != PreservedCloudNoticeKey);
+            CloudFailurePending.text = CardUiText.Get("settings.cloud.failure.pending");
+            CloudDoneAction.SetLabel(CardUiText.Get("settings.cloud.result.done"));
+            CloudRetryAction.SetLabel(CardUiText.Get("settings.cloud.failure.retry"));
+            CloudReturnAction.SetLabel(CardUiText.Get("settings.identity.connected.return"));
+        }
+
         private void RefreshAccountLayout()
         {
+            CloudFailurePending.EnableInClassList("is-hidden", !cloudPending);
+            CloudRetryAction.Root.parent.EnableInClassList("is-hidden", !cloudPending);
             accountCard.EnableInClassList("is-hidden", cloudResultVisible);
             CloudCard.EnableInClassList("is-hidden", !cloudPending || cloudResultVisible);
             cloudResult.parent.EnableInClassList("is-hidden", !cloudResultVisible);
@@ -1076,6 +1133,8 @@ namespace Gacha.Presentation
             ClearDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
             DiagnosticsDoneAction.SetEnabled(enabled);
             CloudDoneAction.SetEnabled(enabled);
+            CloudRetryAction.SetEnabled(enabled && conflictAvailable);
+            CloudReturnAction.SetEnabled(enabled);
             AccountReturnAction.SetEnabled(enabled);
             IdentityAction.SetEnabled(enabled && identityAvailable);
             KeepLocalAction.SetEnabled(enabled && conflictAvailable);
@@ -1189,7 +1248,8 @@ namespace Gacha.Presentation
             else if (DiagnosticsResultActive)
                 TopBar.SetText(CardUiText.Get("settings.diagnostics.result.title"), null);
             else if (CloudResultActive)
-                TopBar.SetText(CardUiText.Get("settings.cloud.result.title"), null);
+                TopBar.SetText(CardUiText.Get(CloudFailureActive
+                    ? "settings.cloud.failure.title" : "settings.cloud.result.title"), null);
             else
                 TopBar.SetText(CardUiText.Get(RecoveryFlowActive ? RecoveryPageKey() : activeSection.TitleKey), null);
         }

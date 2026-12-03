@@ -1730,6 +1730,34 @@ MonoBehaviour:
     m_Localized: "ゲームに戻る"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445950
+    m_Localized: "同期は未完了です"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445951
+    m_Localized: "もう一度お試しください"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445952
+    m_Localized: "今回の同期は完了しませんでした。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445953
+    m_Localized: "この端末のコレクションは利用できます。ゲームに戻り、後で内容を確認できます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445954
+    m_Localized: "この端末のセーブデータを確認できませんでした。再試行する前にセーブデータを確認してください。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445955
+    m_Localized: "同期の競合は解決していません"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445956
+    m_Localized: "再試行"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

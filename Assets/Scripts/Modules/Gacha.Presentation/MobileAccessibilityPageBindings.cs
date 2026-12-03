@@ -180,7 +180,11 @@ namespace Gacha.Presentation
             binding.Action("account/return", page.AccountReturnAction);
             binding.Text("cloud/result-heading", page.CloudResultHeading, true);
             binding.Text("cloud/result-body", page.CloudResultBody);
+            binding.Text("cloud/failure-notice", page.CloudFailureNotice);
+            binding.Text("cloud/failure-pending", page.CloudFailurePending);
             binding.Action("cloud/result-done", page.CloudDoneAction);
+            binding.Action("cloud/retry", page.CloudRetryAction);
+            binding.Action("cloud/return", page.CloudReturnAction);
             binding.Text("cloud/title", page.CloudTitle, true);
             binding.Text("cloud/description", page.CloudDescription);
             binding.Text("cloud/local-title", page.CloudLocalTitle, true);

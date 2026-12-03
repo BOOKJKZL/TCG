@@ -520,3 +520,59 @@
 .settings-account__return .mobile-action--primary .mobile-action__label {
     color: white;
 }
+
+.settings-cloud-failure__mark,
+.settings-cloud-failure__notice,
+.settings-cloud-failure__pending,
+.settings-cloud-failure__actions {
+    display: none;
+}
+
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-result__check,
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-artwork,
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-done-slot {
+    display: none;
+}
+
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-failure__mark,
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-failure__notice,
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-failure__pending,
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-failure__actions {
+    display: flex;
+}
+
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-failure__pending.is-hidden {
+    display: none;
+}
+
+.settings-diagnostics-result.is-cloud-failure .settings-diagnostics-result__message {
+    background-color: var(--ui-raised);
+}
+
+.settings-cloud-failure__notice {
+    padding: 16px;
+    border-radius: 14px;
+    background-color: var(--ui-warning-surface);
+    color: var(--ui-warning);
+    white-space: normal;
+}
+
+.settings-cloud-failure__notice.is-warning {
+    color: var(--ui-warning);
+    border-left-width: 3px;
+    border-left-color: var(--ui-warning);
+    background-color: var(--ui-raised);
+}
+
+.settings-cloud-failure__pending {
+    margin-top: 12px;
+    padding-bottom: 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--home-card-border);
+    white-space: normal;
+}
+
+.settings-cloud-failure__actions {
+    flex-shrink: 0;
+    margin-top: auto;
+}

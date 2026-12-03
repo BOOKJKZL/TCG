@@ -1695,6 +1695,34 @@ MonoBehaviour:
     m_Key: settings.identity.connected.return
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445950
+    m_Key: settings.cloud.failure.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445951
+    m_Key: settings.cloud.failure.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445952
+    m_Key: settings.cloud.failure.body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445953
+    m_Key: settings.cloud.failure.local_preserved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445954
+    m_Key: settings.cloud.failure.unverified
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445955
+    m_Key: settings.cloud.failure.pending
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445956
+    m_Key: settings.cloud.failure.retry
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

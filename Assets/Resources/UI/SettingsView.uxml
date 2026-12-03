@@ -145,10 +145,13 @@
                 <ui:VisualElement name="settings-cloud-result" class="settings-diagnostics-result">
                     <ui:VisualElement class="settings-diagnostics-result__content">
                         <ui:VisualElement class="settings-diagnostics-result__message">
-                            <ui:Label text="&#x2713;" class="settings-diagnostics-result__check" picking-mode="Ignore" />
+                            <ui:Label text="&#x2713;" class="settings-diagnostics-result__check settings-cloud-result__check" picking-mode="Ignore" />
+                            <ui:Label text="&#x21BB;" class="settings-diagnostics-result__check settings-cloud-failure__mark" picking-mode="Ignore" />
                             <ui:Label name="settings-cloud-result-heading" class="settings-card__title" />
                             <ui:Label name="settings-cloud-result-body" class="settings-card__description" />
                         </ui:VisualElement>
+                        <ui:Label name="settings-cloud-failure-notice" class="settings-card__description settings-cloud-failure__notice" />
+                        <ui:Label name="settings-cloud-failure-pending" class="settings-card__summary settings-cloud-failure__pending" />
                         <ui:VisualElement name="settings-cloud-artwork" class="settings-diagnostics-artwork" picking-mode="Ignore">
                             <ui:VisualElement name="settings-cloud-card-left" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--left" picking-mode="Ignore" />
                             <ui:VisualElement name="settings-cloud-card-right" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--right" picking-mode="Ignore" />
@@ -156,6 +159,10 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement name="settings-cloud-done-slot" class="settings-wide-action-slot settings-diagnostics-result__actions" />
+                    <ui:VisualElement class="settings-cloud-failure__actions">
+                        <ui:VisualElement name="settings-cloud-retry-slot" class="settings-wide-action-slot" />
+                        <ui:VisualElement name="settings-cloud-return-slot" class="settings-wide-action-slot" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

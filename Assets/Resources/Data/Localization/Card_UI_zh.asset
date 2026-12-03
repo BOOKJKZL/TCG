@@ -1712,6 +1712,34 @@ MonoBehaviour:
     m_Localized: "返回游戏"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445950
+    m_Localized: "同步尚未完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445951
+    m_Localized: "请重试"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445952
+    m_Localized: "本次同步未完成。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445953
+    m_Localized: "本机收藏仍可使用。可以返回游戏，再选择存档。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445954
+    m_Localized: "暂无法验证本机存档。请检查存档后重试。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445955
+    m_Localized: "同步冲突等待选择"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445956
+    m_Localized: "重试"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

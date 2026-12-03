@@ -444,6 +444,8 @@ namespace Gacha.Tests.PlayMode
                     yield return ScrollToAndTap(page, page.IdentityAction);
                     yield return null;
                     AssertPlayerTextDoesNotContain(page, secret);
+                    if (outcome == MobileSettingsIdentityOutcome.Failed)
+                        Assert.That(page.CloudResultActive, Is.False, "Identity failure is not a cloud choice failure.");
                     if (identityState == MobileSettingsIdentityState.Connected)
                     {
                         Assert.That(page.IdentityStatus.text, Does.Contain("p***@example.com"));
@@ -513,21 +515,74 @@ namespace Gacha.Tests.PlayMode
                 }
                 Assert.That(cloudCalls, Is.EqualTo(3), "Each cloud choice must resolve exactly once.");
 
+                int retryCalls = 0;
                 operations.ResolveCloud = _ =>
-                    Task.FromException<MobileSettingsOperationResult>(new InvalidOperationException(secret));
+                {
+                    retryCalls++;
+                    if (retryCalls < 3)
+                        return Task.FromException<MobileSettingsOperationResult>(new InvalidOperationException(secret));
+                    cloudState = new MobileSettingsCloudStateData(false, false);
+                    return Task.FromResult(new MobileSettingsOperationResult(true));
+                };
                 cloudState = PendingCloudState();
                 InvokePrivate(controller, "RefreshAll");
-                page.Scroll.ScrollTo(page.KeepLocalAction.Root);
+
+                IEnumerator ConfirmPendingChoice()
+                {
+                    page.Scroll.ScrollTo(page.KeepLocalAction.Root);
+                    yield return null;
+                    yield return null;
+                    SendKeyboardActivate(page.KeepLocalAction.Root);
+                    Assert.That(page.Confirmation.IsVisible, Is.True);
+                    SendKeyboardActivate(page.Confirmation.Confirm.Root);
+                    yield return null;
+                    yield return WaitFor(() => page.Confirmation.Root.resolvedStyle.display == DisplayStyle.None,
+                        "The confirmation must finish dismissing before interacting with the result screen.");
+                }
+
+                yield return ConfirmPendingChoice();
+                InvokePrivate(controller, "RefreshAll");
                 yield return null;
-                yield return null;
-                SendKeyboardActivate(page.KeepLocalAction.Root);
-                Assert.That(page.Confirmation.IsVisible, Is.True);
-                SendKeyboardActivate(page.Confirmation.Confirm.Root);
+                Assert.That(page.CloudFailureActive, Is.True);
+                Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.cloud.failure.title")));
+                Assert.That(page.CloudFailureNotice.text, Is.EqualTo(CardUiText.Get("settings.cloud.failure.unverified")));
+                Assert.That(page.CloudFailurePending.ClassListContains("is-hidden"), Is.False);
+                Assert.That(page.CloudCard.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                AssertPlayerTextDoesNotContain(page, secret);
+                Assert.That(controller.GetType().GetMethod("TryHandleBack")?.Invoke(controller, null), Is.True);
                 yield return null;
                 Assert.That(page.CloudResultActive, Is.False);
+                Assert.That(page.CloudCard.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(retryCalls, Is.EqualTo(1), "System Back must only return to the comparison.");
+
+                yield return ConfirmPendingChoice();
+                Assert.That(page.CloudFailureActive, Is.True);
+                MobileActionControl retry = page.CloudRetryAction;
+                page.Scroll.ScrollTo(retry.Root);
+                yield return null;
+                yield return null;
+                Assert.That(retry.IsAvailable, Is.True, "Retry must be available while the comparison is pending.");
+                Rect retryBounds = retry.Root.worldBound;
+                Rect retryViewport = page.Scroll.contentViewport.worldBound;
+                Assert.That(retry.Root.parent.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(retryBounds.height, Is.GreaterThan(1f), "Retry must have a usable layout.");
+                Assert.That(retryViewport.Contains(retryBounds.center), Is.True,
+                    "The Retry center must be on screen. Button: " + retryBounds + ", viewport: " + retryViewport);
+                VisualElement hit = retry.Root.panel.Pick(retryBounds.center);
+                Assert.That(hit == retry.Root || (hit != null && retry.Root.Contains(hit)), Is.True,
+                    "The pointer must hit Retry after the confirmation has closed. Hit: " + hit?.name);
+                Tap(retry);
+                yield return null;
+                Assert.That(page.CloudResultActive, Is.False);
+                Assert.That(page.CloudCard.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(retryCalls, Is.EqualTo(2), "Retry must not submit without the ordinary confirmation.");
+                yield return ConfirmPendingChoice();
+                Assert.That(retryCalls, Is.EqualTo(3));
+                Assert.That(page.CloudResultActive, Is.True);
+                Assert.That(page.CloudFailureActive, Is.False);
+                yield return ScrollToAndTap(page, page.CloudDoneAction);
+                Assert.That(page.CloudResultActive, Is.False, "Done must close the subsequent success screen.");
                 Assert.That(page.IdentityStatus.text, Does.Contain("p***@example.com"));
-                Assert.That(page.CloudStatus.text, Is.EqualTo(CardUiText.Get("settings.cloud.status.failed_safe")));
-                AssertPlayerTextDoesNotContain(page, secret);
 
                 exportCompletion = null;
                 yield return OpenSettingsSection(page, "recovery");
