@@ -662,7 +662,7 @@ namespace Gacha.Tests.PlayMode
                 sheetSafeArea.style.paddingTop = 60f;
                 sheetSafeArea.style.paddingRight = 12f;
                 sheetSafeArea.style.paddingBottom = 84f;
-                visualCapture = CoreNeutralSceneCapture.BeginIfRequested(page.Document, viewport,
+                visualCapture = CoreNeutralSceneCapture.BeginForFixedViewport(page.Document, viewport,
                     "Existing MobileSettingsPresenter contract fixture, Japanese UI, fixed fake cloud summaries, " +
                     "default ExperienceSettings and no-op callbacks; no account, cloud or save operation.");
                 yield return null;
@@ -725,7 +725,9 @@ namespace Gacha.Tests.PlayMode
                 page.Scroll.ScrollTo(page.MergeAction.Root);
                 yield return null;
                 yield return null;
-                Assert.That(page.Scroll.contentViewport.worldBound.Contains(page.MergeAction.Root.worldBound.center), Is.True);
+                Assert.That(page.Scroll.contentViewport.worldBound.Contains(page.MergeAction.Root.worldBound.center), Is.True,
+                    $"Narrow 200% merge bounds={page.MergeAction.Root.worldBound}; " +
+                    $"viewport={page.Scroll.contentViewport.worldBound}; offset={page.Scroll.scrollOffset}");
                 Assert.That(page.Scroll.scrollOffset.x, Is.EqualTo(0f).Within(0.5f));
                 viewport.style.width = 720f;
                 viewport.style.height = 1600f;

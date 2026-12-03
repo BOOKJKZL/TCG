@@ -118,15 +118,52 @@
     opacity: 1;
 }
 
-.content-download-failure .content-package-cover {
-    height: 228px;
-    width: 164px;
-    align-self: center;
-    margin: 8px 0 14px 0;
-    border-radius: 12px;
+.content-download-failure .mobile-sheet__panel {
+    background-color: var(--home-canvas);
 }
 
-.mobile-layout--compact .content-download-failure .content-package-cover {
+.content-download-failure .mobile-sheet__title {
+    color: var(--home-text);
+}
+
+.content-download-failure__artwork {
+    position: relative;
+    flex-shrink: 0;
+    align-items: center;
+    margin: 12px 0 16px 0;
+    padding: 12px 0;
+}
+
+.content-download-failure__artwork-backdrop {
+    position: absolute;
+    left: 7%;
+    right: 7%;
+    top: 17%;
+    bottom: 17%;
+    border-radius: 160px;
+    background-color: var(--home-empty-back);
+}
+
+.content-download-failure__artwork .content-package-cover {
+    height: 360px;
+    width: 240px;
+    max-width: 85%;
+    margin-right: 0;
+    border-radius: 12px;
+    border-color: var(--home-empty-border);
+    background-color: var(--home-empty-front);
+}
+
+.content-download-failure__artwork .content-package-cover .async-card-image {
+    background-color: var(--home-empty-front);
+}
+
+.content-download-failure.is-short-viewport .content-download-failure__artwork {
+    margin: 8px 0 10px 0;
+    padding: 6px 0;
+}
+
+.content-download-failure.is-short-viewport .content-package-cover {
     height: 146px;
     width: 106px;
 }
@@ -161,6 +198,19 @@
 
 .content-download-failure .mobile-action--primary .mobile-action__label {
     color: white;
+}
+
+.content-download-failure #content-failure-later {
+    margin-top: 8px;
+}
+
+.content-download-failure #content-failure-retry.is-disabled {
+    border-color: var(--home-card-border);
+    background-color: var(--home-card-back);
+}
+
+.content-download-failure #content-failure-retry.is-disabled .mobile-action__label {
+    color: var(--home-secondary);
 }
 
 .content-download-preview {

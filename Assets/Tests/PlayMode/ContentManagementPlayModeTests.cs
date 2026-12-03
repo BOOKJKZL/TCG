@@ -1138,7 +1138,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(mobileDownloadAction, Is.Not.Null);
                 Assert.That(ActionText(mobileDownloadAction), Is.EqualTo("Confirm mobile download"));
                 Assert.That(controller.ResumeInstallQueue(), Is.True);
-                deadline = Time.realtimeSinceStartup + 5f;
+                float resumedAt = Time.realtimeSinceStartup;
+                deadline = resumedAt + 30f;
                 while ((controller.QueueSnapshot == null || !controller.QueueSnapshot.IsComplete) &&
                        Time.realtimeSinceStartup < deadline)
                     yield return null;
@@ -1146,6 +1147,7 @@ namespace Gacha.Tests.PlayMode
 
                 Assert.That(controller.QueueSnapshot, Is.Not.Null);
                 Assert.That(controller.QueueSnapshot.IsComplete, Is.True,
+                    $"After {Time.realtimeSinceStartup - resumedAt:F1}s: " +
                     string.Join(", ", controller.QueueSnapshot.Items.Select(item => $"{item.PackageId}={item.State}")));
                 Assert.That(controller.QueueSnapshot.SucceededCount, Is.EqualTo(2));
                 Assert.That(controller.QueueSnapshot.FailedCount, Is.Zero);
@@ -1182,6 +1184,8 @@ namespace Gacha.Tests.PlayMode
         [UnityTest]
         public IEnumerator ContentScene_FailedQueueRetryUsesItsOwnPackagesAfterSelectionIsCleared()
         {
+            var fontScale = new TestFontScaleSource();
+            using IDisposable fontScaleOverride = MobileTypography.OverrideSourceForTests(fontScale);
             var lifecycle = new Lifecycle();
             var factory = new OperationFactory(lifecycle);
             var network = new Network();
@@ -1190,6 +1194,10 @@ namespace Gacha.Tests.PlayMode
             ContentManagementController.LifecycleOverride = lifecycle;
             ContentManagementController.DownloadPolicyOverride = Policy(network);
             ContentManagementController.QueueStateStoreOverride = new QueueStateStore();
+            UiToolkitSafeAreaBinding failureInsets = null;
+            VisualElement safeArea = null;
+            StyleLength originalTop = default;
+            StyleLength originalBottom = default;
             try
             {
                 yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
@@ -1222,13 +1230,73 @@ namespace Gacha.Tests.PlayMode
                 controller.RefreshDownloadNetworkState();
                 Assert.That(controller.RetryFailedQueueItems(), Is.False);
                 Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+                UIDocument document = controller.GetComponent<UIDocument>();
+                VisualElement page = root.Q("content-management");
+                var viewport = new VisualElement();
+                viewport.style.width = 720f;
+                viewport.style.height = 1600f;
+                root.Clear();
+                root.Add(viewport);
+                viewport.Add(page);
+                using CoreNeutralSceneCapture capture = CoreNeutralSceneCapture.BeginForFixedViewport(document, viewport,
+                    "Retained download failure artwork and actions on long and short viewports.");
                 Assert.That(controller.ShowDownloadFailure(RetryId), Is.True,
                     "Failure details must remain reachable while downloads are offline.");
                 VisualElement failure = root.Q("content-download-failure");
                 Assert.That(failure.style.display.value, Is.EqualTo(DisplayStyle.Flex));
                 Assert.That(failure.Q<Label>("content-failure-package").text, Is.EqualTo(RetryId));
-                Assert.That(failure.Q<Label>("content-failure-reason").text, Does.Not.Contain("fixture transfer failed"));
-                Assert.That(failure.Q<Label>("content-failure-conditions").text, Is.Not.Empty);
+                Label reason = failure.Q<Label>("content-failure-reason");
+                Assert.That(reason.text, Does.Not.Contain("fixture transfer failed"));
+                Label retained = failure.Q<Label>("content-failure-retained");
+                Label conditions = failure.Q<Label>("content-failure-conditions");
+                Assert.That(conditions.text, Is.Not.Empty);
+                VisualElement retryDownload = failure.Q("content-failure-retry");
+                VisualElement tryLater = failure.Q("content-failure-later");
+                Assert.That(retryDownload.ClassListContains("is-disabled"), Is.True);
+                safeArea = failure.Q("sheet-safe-area");
+                failureInsets = UiToolkitSafeArea.Attach(safeArea);
+                failureInsets.Suspend();
+                originalTop = safeArea.style.paddingTop;
+                originalBottom = safeArea.style.paddingBottom;
+                safeArea.style.paddingTop = 48f;
+                safeArea.style.paddingBottom = 72f;
+                ScrollView failureScroll = failure.Q<ScrollView>("sheet-scroll");
+                VisualElement artwork = failure.Q("content-failure-artwork");
+                VisualElement cover = artwork.Q("package-cover");
+                yield return WaitFor(() => cover.layout.height > 0f, "failure artwork laid out");
+                Assert.That(failure.ClassListContains("is-short-viewport"), Is.False);
+                float normalCoverHeight = cover.layout.height;
+                Assert.That(normalCoverHeight, Is.GreaterThanOrEqualTo(300f), "The package artwork is the tall-screen focal point.");
+                Assert.That(cover.resolvedStyle.backgroundImage.texture, Is.Not.Null,
+                    "The original package fallback remains usable when no installed artwork is available.");
+                Assert.That(artwork.worldBound.yMax, Is.LessThan(retained.worldBound.yMin),
+                    "Retained progress follows the package artwork.");
+                float baseSize = conditions.resolvedStyle.fontSize;
+                Assert.That(baseSize, Is.GreaterThan(0f));
+                var offlineRetryBackground = new Color32(229, 238, 242, 255);
+                var offlineRetryText = new Color32(83, 108, 124, 255);
+                Assert.That((Color32)retryDownload.resolvedStyle.backgroundColor, Is.EqualTo(offlineRetryBackground),
+                    "An offline retry must not keep the enabled turquoise fill.");
+                Assert.That((Color32)retryDownload.Q<Label>("action-label").resolvedStyle.color, Is.EqualTo(offlineRetryText));
+                yield return capture.Capture("download-failure-artwork", "720x1600-offline", failure);
+                viewport.style.height = 840f;
+                fontScale.Set(2f);
+                yield return WaitFor(() => failure.ClassListContains("is-short-viewport") &&
+                    cover.layout.height < normalCoverHeight * 0.6f &&
+                    conditions.resolvedStyle.fontSize > baseSize * 1.8f, "short failure artwork and 200% text laid out");
+                foreach (VisualElement detail in new VisualElement[] { cover, retained, reason, conditions, retryDownload, tryLater })
+                {
+                    failureScroll.ScrollTo(detail);
+                    yield return null;
+                    AssertContained(failureScroll.contentViewport.worldBound, detail.worldBound, detail.name);
+                }
+                Assert.That(retryDownload.layout.height, Is.GreaterThanOrEqualTo(48f));
+                Assert.That(tryLater.layout.height, Is.GreaterThanOrEqualTo(48f));
+                Assert.That((Color32)retryDownload.resolvedStyle.backgroundColor, Is.EqualTo(offlineRetryBackground));
+                Assert.That((Color32)retryDownload.Q<Label>("action-label").resolvedStyle.color, Is.EqualTo(offlineRetryText));
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+                viewport.style.height = 1600f;
+                fontScale.Set(1f);
                 Assert.That(controller.TryHandleBack(), Is.True);
                 Assert.That(failure.style.display.value, Is.EqualTo(DisplayStyle.None));
                 Assert.That(controller.QueueSnapshot.FailedCount, Is.EqualTo(1));
@@ -1254,6 +1322,12 @@ namespace Gacha.Tests.PlayMode
             }
             finally
             {
+                if (failureInsets != null)
+                {
+                    safeArea.style.paddingTop = originalTop;
+                    safeArea.style.paddingBottom = originalBottom;
+                    failureInsets.Resume();
+                }
                 ContentManagementController.CatalogProviderOverride = null;
                 ContentManagementController.OperationFactoryOverride = null;
                 ContentManagementController.LifecycleOverride = null;

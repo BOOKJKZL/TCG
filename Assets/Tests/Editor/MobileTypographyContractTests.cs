@@ -51,6 +51,18 @@ public sealed class MobileTypographyContractTests
             string[] classes = ((string)element.Attribute("class") ?? string.Empty).Split(' ');
             // This large number is an artwork placeholder, duplicated by the scalable detail-number label.
             if (classes.Contains("pokedex-artwork__number")) continue;
+            if (path == "Assets/Resources/UI/SettingsView.uxml" &&
+                element.Name.LocalName == "Label" &&
+                (classes.Contains("settings-recovery-flow__check") ||
+                 classes.Contains("settings-diagnostics-result__check")))
+            {
+                // Result headings and descriptions carry the state. These fixed-size marks are decoration.
+                Assert.That(element.Attribute("name"), Is.Null);
+                Assert.That((string)element.Attribute("picking-mode"), Is.EqualTo("Ignore"));
+                string glyph = classes.Contains("settings-cloud-failure__mark") ? "\u21BB" : "\u2713";
+                Assert.That((string)element.Attribute("text"), Is.EqualTo(glyph));
+                continue;
+            }
             Assert.That(MobileTypographyProfiles.All.SelectMany(profile => profile.Rules)
                     .Any(rule => classes.Contains(rule.ClassName)), Is.True,
                 path + ": " + ((string)element.Attribute("name") ?? element.Name.LocalName));

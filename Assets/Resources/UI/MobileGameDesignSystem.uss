@@ -573,6 +573,60 @@
     margin-top: 4px;
 }
 
+.home-showcase .game-exit-confirmation .mobile-sheet__panel,
+.collection-theme .game-exit-confirmation .mobile-sheet__panel {
+    border-color: var(--home-card-border);
+    background-color: var(--home-canvas);
+}
+
+.home-showcase .game-exit-confirmation .mobile-sheet__title,
+.collection-theme .game-exit-confirmation .mobile-sheet__title {
+    color: var(--home-text);
+}
+
+.home-showcase .game-exit-confirmation .mobile-sheet__body,
+.collection-theme .game-exit-confirmation .mobile-sheet__body {
+    color: var(--home-secondary);
+}
+
+.home-showcase .game-exit-confirmation .mobile-sheet__action-slot,
+.collection-theme .game-exit-confirmation .mobile-sheet__action-slot {
+    margin-left: 0;
+}
+
+.home-showcase .game-exit-confirmation #confirmation-cancel,
+.collection-theme .game-exit-confirmation #confirmation-cancel {
+    border-radius: 30px;
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.home-showcase .game-exit-confirmation #confirmation-cancel .mobile-action__label,
+.collection-theme .game-exit-confirmation #confirmation-cancel .mobile-action__label {
+    color: var(--ui-on-primary);
+}
+
+.home-showcase .game-exit-confirmation #confirmation-cancel .mobile-action__focus-ring,
+.collection-theme .game-exit-confirmation #confirmation-cancel .mobile-action__focus-ring {
+    border-color: var(--ui-on-primary);
+}
+
+.home-showcase .game-exit-confirmation #confirmation-confirm,
+.collection-theme .game-exit-confirmation #confirmation-confirm {
+    border-width: 0;
+    background-color: var(--home-transparent);
+}
+
+.home-showcase .game-exit-confirmation #confirmation-confirm .mobile-action__label,
+.collection-theme .game-exit-confirmation #confirmation-confirm .mobile-action__label {
+    color: var(--home-accent-ink);
+}
+
+.home-showcase .game-exit-confirmation #confirmation-confirm .mobile-action__focus-ring,
+.collection-theme .game-exit-confirmation #confirmation-confirm .mobile-action__focus-ring {
+    border-color: var(--home-accent-ink);
+}
+
 .mobile-layout--compact .mobile-top-bar {
     flex-direction: column;
     align-items: stretch;

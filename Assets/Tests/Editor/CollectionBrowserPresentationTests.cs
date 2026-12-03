@@ -33,8 +33,16 @@ public class CollectionBrowserPresentationTests
             Assert.That(japaneseEntry, Is.Not.Null, $"Missing Japanese Card_UI key '{pair.Key}'.");
             Assert.That(englishEntry.Value, Is.EqualTo(pair.Value), $"English fallback drifted for '{pair.Key}'.");
             Assert.That(chineseEntry.Value, Is.Not.Empty, $"Chinese Card_UI key '{pair.Key}' is empty.");
-            Assert.That(chineseEntry.Value, Is.Not.EqualTo(englishEntry.Value), $"Chinese Card_UI key '{pair.Key}' was not translated.");
             Assert.That(japaneseEntry.Value, Is.Not.Empty, $"Japanese Card_UI key '{pair.Key}' is empty.");
+            // The history row combines a card number, localized rarity, and localized variant.
+            if (pair.Key == "gacha.history.card_metadata")
+            {
+                Assert.That(englishEntry.Value, Is.EqualTo("#{0} · {1} · {2}"));
+                Assert.That(chineseEntry.Value, Is.EqualTo(englishEntry.Value));
+                Assert.That(japaneseEntry.Value, Is.EqualTo(englishEntry.Value));
+                continue;
+            }
+            Assert.That(chineseEntry.Value, Is.Not.EqualTo(englishEntry.Value), $"Chinese Card_UI key '{pair.Key}' was not translated.");
             if (pair.Key.StartsWith("collection.", System.StringComparison.Ordinal))
                 Assert.That(japaneseEntry.Value, Is.Not.EqualTo(englishEntry.Value), $"Japanese Card_UI key '{pair.Key}' was not translated.");
         }
@@ -74,7 +82,7 @@ public class CollectionBrowserPresentationTests
         string controller = System.IO.File.ReadAllText(
             "Assets/Scripts/004_Controller/CollectionViewController.cs");
         Assert.That(controller, Does.Contain("new MobilePageShell"));
-        Assert.That(controller, Does.Contain("new MobilePrimaryNavigation"));
+        Assert.That(controller, Does.Match(@"\bMobilePrimaryNavigation\.CreateCollectionBar\(\s*MobileDestination\.Collection\s*,\s*NavigatePrimary\s*\)"));
         Assert.That(controller, Does.Not.Contain("new Button"));
         string imageView = System.IO.File.ReadAllText(
             "Assets/Scripts/Modules/Gacha.Presentation/AsyncCardImageView.cs");

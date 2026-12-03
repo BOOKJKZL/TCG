@@ -545,8 +545,51 @@
     display: none;
 }
 
+.settings-diagnostics-result.is-cloud-failure {
+    border-radius: 14px;
+    background-color: var(--home-canvas);
+}
+
+/* The actions already have a top auto margin. Size the copy to its contents
+   so the three auto margins put one share of free height above it. */
+.settings-diagnostics-result.is-cloud-failure .settings-diagnostics-result__content {
+    flex-grow: 0;
+    justify-content: flex-start;
+    margin-top: auto;
+    margin-bottom: auto;
+}
+
 .settings-diagnostics-result.is-cloud-failure .settings-diagnostics-result__message {
-    background-color: var(--ui-raised);
+    background-color: var(--home-transparent);
+}
+
+.settings-diagnostics-result.is-cloud-failure .settings-cloud-failure__pending {
+    border-width: 0;
+    border-bottom-width: 1px;
+    border-radius: 0;
+    background-color: var(--home-transparent);
+}
+
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-retry-action {
+    border-radius: 30px;
+}
+
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-return-action {
+    border-width: 0;
+    border-radius: 30px;
+    background-color: var(--home-transparent);
+}
+
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-return-action .mobile-action__label {
+    color: var(--home-accent-ink);
+}
+
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-return-action .mobile-action__label.is-pressed {
+    color: var(--home-text);
+}
+
+.settings-diagnostics-result.is-cloud-failure #settings-cloud-return-action .mobile-action__focus-ring {
+    border-color: var(--home-accent-ink);
 }
 
 .settings-cloud-failure__notice {

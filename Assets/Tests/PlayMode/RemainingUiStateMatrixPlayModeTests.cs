@@ -149,7 +149,15 @@ namespace Gacha.Tests.PlayMode
                     verifiedCommittedBack = true;
                 }
                 else
+                {
                     Tap(revealAll);
+                    yield return Until(() => Property<string>(controller, "CurrentStage") == "RevealOverview",
+                        "reveal overview");
+                    Assert.That(inventory.CommitCalls, Is.EqualTo(committedBefore + 1));
+                    VisualElement results = Root(controller).Q<VisualElement>("reveal-overview-results");
+                    yield return Reach(results);
+                    Tap(results);
+                }
                 yield return Until(() => Property<bool>(controller, "IsSummaryVisible"), "summary");
                 Assert.That(inventory.CommitCalls, Is.EqualTo(committedBefore + 1));
                 Assert.That(Invoke<bool>(controller, "TearPack"), Is.False,
@@ -217,7 +225,15 @@ namespace Gacha.Tests.PlayMode
                 yield return Settle();
                 Assert.That(confirmation.IsVisible, Is.True);
                 if (sample.Locale == "ja")
-                    Assert.That(confirmation.Sheet.Body.text, Does.Contain(LongJapanese));
+                {
+                    VisualElement packRow = confirmation.Sheet.Content.Q<VisualElement>("download-confirmation-pack");
+                    Assert.That(packRow, Is.Not.Null, "The download summary has a package row.");
+                    Label packName = packRow.Q<Label>("value");
+                    Assert.That(packName, Is.Not.Null);
+                    Assert.That(packName.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                    Assert.That(packRow.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                    Assert.That(packName.text, Does.Contain(LongJapanese));
+                }
                 yield return Reach(confirmation.Confirm.Root);
                 yield return Reach(confirmation.Cancel.Root);
                 Tap(confirmation.Cancel.Root);

@@ -103,30 +103,61 @@ public class MobileDesignSystemContractTests
     }
 
     [Test]
-    public void HomeShowcase_PaletteIsScopedAndImportedOnlyByHome()
+    public void ShowcasePalette_IsScopedAndImportedOnlyByApprovedPages()
     {
-        Assert.That(AssetDatabase.LoadAssetAtPath<StyleSheet>(HomeTokensPath), Is.Not.Null);
-        Assert.That(AssetDatabase.GetDependencies(HomeStylesPath), Does.Contain(HomeTokensPath));
-        string tokens = Regex.Replace(File.ReadAllText(HomeTokensPath), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
-        MatchCollection rules = Regex.Matches(tokens, @"([^{}]+)\{([^{}]*)\}");
-        Assert.That(rules.Count, Is.GreaterThan(0));
-        foreach (Match rule in rules)
+        string[] scopes = { ".home-showcase", ".collection-theme" };
+        string[] themeStyles =
         {
-            Assert.That(rule.Groups[1].Value.Trim(), Is.EqualTo(".home-showcase"),
-                "Home palette variables must never apply to root or unrelated pages.");
+            HomeStylesPath,
+            "Assets/Resources/UI/StartView.uss",
+            "Assets/Resources/UI/FirstRunContentSetup.uss",
+            "Assets/Resources/UI/PokedexStyles.uss",
+            "Assets/Resources/UI/SettingsView.uss",
+            "Assets/UI/Styles.uss",
+            "Assets/UI/CollectionShowcase.uss",
+            "Assets/UI/ContentShowcase.uss"
+        };
+        Assert.That(AssetDatabase.LoadAssetAtPath<StyleSheet>(HomeTokensPath), Is.Not.Null);
+        string tokens = Regex.Replace(File.ReadAllText(HomeTokensPath), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+        MatchCollection tokenRules = Regex.Matches(tokens, @"([^{}]+)\{([^{}]*)\}");
+        Assert.That(tokenRules.Cast<Match>().SelectMany(rule => rule.Groups[1].Value.Split(','))
+            .Select(selector => selector.Trim()).Distinct(), Is.EquivalentTo(scopes),
+            "Showcase palette variables must only apply to the explicit page scopes.");
+        foreach (Match rule in tokenRules)
+        {
             Assert.That(rule.Groups[2].Value, Does.Contain("--home-"));
             Assert.That(rule.Groups[2].Value, Does.Not.Contain("--ui-"),
-                "The Home theme must not override the shared palette.");
+                "The showcase theme must not override the shared palette.");
+        }
+        foreach (string path in themeStyles)
+        {
+            Assert.That(File.ReadAllText(path), Does.Match(@"@import\s+url\([^)]*HomeShowcaseTokens\.uss"),
+                path + " must import the showcase palette explicitly.");
+            Assert.That(AssetDatabase.GetDependencies(path), Does.Contain(HomeTokensPath), path);
         }
         foreach (string directory in new[] { "Assets/Resources/UI", "Assets/UI" })
-        foreach (string path in Directory.EnumerateFiles(directory, "*.uss", SearchOption.AllDirectories))
+        foreach (string filename in Directory.EnumerateFiles(directory, "*.uss", SearchOption.AllDirectories))
         {
-            if (Path.GetFullPath(path) == Path.GetFullPath(HomeStylesPath) ||
-                Path.GetFullPath(path) == Path.GetFullPath(HomeTokensPath))
+            string path = filename.Replace('\\', '/');
+            if (path == HomeTokensPath || themeStyles.Contains(path))
                 continue;
-            string source = File.ReadAllText(path);
+            string source = File.ReadAllText(filename);
             Assert.That(source, Does.Not.Contain("HomeShowcaseTokens.uss"), path);
-            Assert.That(source, Does.Not.Contain("var(--home-"), path);
+            if (path != StylesPath)
+            {
+                Assert.That(source, Does.Not.Match(@"var\(\s*--home-"), path);
+                continue;
+            }
+
+            string sharedRules = Regex.Replace(source, @"/\*.*?\*/|@import[^;]+;", string.Empty, RegexOptions.Singleline);
+            foreach (Match rule in Regex.Matches(sharedRules, @"([^{}]+)\{([^{}]*)\}"))
+            {
+                if (!Regex.IsMatch(rule.Groups[2].Value, @"var\(\s*--home-"))
+                    continue;
+                foreach (string selector in rule.Groups[1].Value.Split(','))
+                    Assert.That(selector, Does.Match(@"^\s*(?:(?:\.mobile-bottom-navigation)?\.collection-navigation|(?:\.home-showcase|\.collection-theme)\s+\.game-exit-confirmation)(?=\s|$)"),
+                        "Shared showcase tokens require opt-in collection navigation or a themed exit confirmation.");
+            }
         }
     }
 

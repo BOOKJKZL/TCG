@@ -109,6 +109,7 @@ namespace Gacha.Presentation
             HomeNavigation.Root.AddToClassList("home-nav--selected");
             Shell.BottomNavigationSlot.Add(PrimaryNavigation.BottomNavigation.Root);
             ExitConfirmation = new MobileConfirmationPresenter();
+            ExitConfirmation.Root.AddToClassList("game-exit-confirmation");
             Shell.ModalLayer.Add(ExitConfirmation.Root);
             typography = MobileTypography.Bind(Content, MobileTypographyProfiles.Home);
             if (ApplicationServices.IsConfigured)

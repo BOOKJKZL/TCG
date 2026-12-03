@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using Gacha.Presentation;
 using NUnit.Framework;
@@ -350,21 +351,59 @@ namespace Gacha.Tests.PlayMode
             var host = new GameObject("Start Back Controller");
             host.SetActive(false);
             var presenterHost = new GameObject("Start Back Presenter");
+            var fontScale = new TestFontScaleSource();
+            fontScale.Set(2f);
+            using IDisposable fontScaleOverride = MobileTypography.OverrideSourceForTests(fontScale);
             MobileStartPresenter presenter = null;
+            StartPanelViewport panel = null;
             try
             {
                 Component controller = host.AddComponent(type);
                 presenter = new MobileStartPresenter(presenterHost, () => { });
+                panel = new StartPanelViewport(presenter, 720, 840);
                 type.GetField("presenter", BindingFlags.Instance | BindingFlags.NonPublic)
                     .SetValue(controller, presenter);
                 int exits = 0;
                 type.GetField("quitOverrideForTests", BindingFlags.Instance | BindingFlags.NonPublic)
                     .SetValue(controller, new Action(() => exits++));
                 MethodInfo back = type.GetMethod("TryHandleBack");
-                yield return null;
+                yield return SettleLayout();
+                var accessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                const string start = "start/start";
+                const string cancel = "start/exit/cancel";
+                const string exit = "start/exit/confirm";
+                accessibility.Focus(start);
+
                 Assert.That((bool)back.Invoke(controller, null), Is.True);
-                Assert.That(presenter.ExitConfirmation.IsVisible, Is.True);
+                var confirmation = presenter.ExitConfirmation;
+                Assert.That(confirmation.IsVisible, Is.True);
+                yield return SettleLayout();
+                panel.AssertDimensions();
+                Assert.That((Color32)confirmation.Cancel.Root.resolvedStyle.backgroundColor,
+                    Is.EqualTo(new Color32(8, 127, 135, 255)));
+                Assert.That(confirmation.Confirm.Root.resolvedStyle.backgroundColor.a, Is.Zero);
+                Assert.That(confirmation.Cancel.Root.worldBound.center.y,
+                    Is.LessThan(confirmation.Confirm.Root.worldBound.center.y));
+                Assert.That(confirmation.Sheet.Title.resolvedStyle.fontSize, Is.EqualTo(50f).Within(0.1f));
+                foreach (var action in new[] { confirmation.Cancel, confirmation.Confirm })
+                {
+                    Assert.That(action.Root.resolvedStyle.height, Is.GreaterThanOrEqualTo(MobileUiTokens.MinimumTouchTarget - 0.5f));
+                    Assert.That(action.Label.resolvedStyle.fontSize, Is.EqualTo(34f).Within(0.1f));
+                    AssertPickable(action.Root);
+                }
+
+                MobileAccessibility.Refresh();
+                Assert.That(accessibility.Model.Nodes.Select(node => node.Id),
+                    Is.EqualTo(new[] { "start/exit/title", "start/exit/body", cancel, exit }));
+                Assert.That(accessibility.TryActivate(start), Is.False);
+                Assert.That(accessibility.TryActivate(cancel), Is.True);
+                MobileAccessibility.Refresh();
+                Assert.That(accessibility.Model.RequestedFocusId, Is.EqualTo(start));
+                Assert.That(confirmation.IsVisible, Is.False);
                 Assert.That(exits, Is.Zero);
+
+                Assert.That((bool)back.Invoke(controller, null), Is.True);
                 Assert.That((bool)back.Invoke(controller, null), Is.True);
                 Assert.That(presenter.ExitConfirmation.IsVisible, Is.False);
                 Assert.That(exits, Is.Zero);
@@ -377,6 +416,7 @@ namespace Gacha.Tests.PlayMode
             {
                 UnityEngine.Object.DestroyImmediate(host);
                 presenter?.Dispose();
+                panel?.Dispose();
                 UnityEngine.Object.DestroyImmediate(presenterHost);
             }
         }

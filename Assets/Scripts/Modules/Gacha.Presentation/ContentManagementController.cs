@@ -334,22 +334,32 @@ namespace Gacha.Presentation
 
         private sealed class DownloadFailureView : IDisposable
         {
+            private const float ShortViewportAspect = 1.35f;
+
             public DownloadFailureView(Action retry, Action dismiss)
             {
                 Sheet.Root.AddToClassList("content-download-failure");
-                Sheet.Content.Add(Cover.Root);
+                var artwork = new VisualElement { name = "content-failure-artwork", pickingMode = PickingMode.Ignore };
+                artwork.AddToClassList("content-download-failure__artwork");
+                var backdrop = new VisualElement { pickingMode = PickingMode.Ignore };
+                backdrop.AddToClassList("content-download-failure__artwork-backdrop");
+                artwork.Add(backdrop);
+                artwork.Add(Cover.Root);
                 Sheet.Content.Add(PackageName);
                 Sheet.Content.Add(Language);
+                Sheet.Content.Add(artwork);
                 Progress.AddToClassList("content-package-row__progress");
                 Sheet.Content.Add(Progress);
                 Sheet.Content.Add(Retained);
                 Sheet.Content.Add(Reason);
                 Sheet.Content.Add(Conditions);
                 Retry = new MobileActionControl("content-failure-retry", string.Empty, retry, MobileActionTone.Primary);
-                Later = new MobileActionControl("content-failure-later", string.Empty, dismiss);
+                Later = new MobileActionControl("content-failure-later", string.Empty, dismiss, MobileActionTone.Quiet);
                 Sheet.Actions.Add(Retry.Root);
                 Sheet.Actions.Add(Later.Root);
                 Sheet.DismissRequested += dismiss;
+                Sheet.SafeArea.RegisterCallback<GeometryChangedEvent>(OnViewportGeometryChanged);
+                MobileTypography.Bind(Sheet.Root, MobileTypographyProfiles.Shared);
             }
 
             public MobileSheetPresenter Sheet { get; } = new MobileSheetPresenter("content-download-failure");
@@ -365,10 +375,19 @@ namespace Gacha.Presentation
 
             public void Dispose()
             {
+                Sheet.SafeArea.UnregisterCallback<GeometryChangedEvent>(OnViewportGeometryChanged);
                 Retry.Dispose();
                 Later.Dispose();
                 Cover.Dispose();
                 Sheet.Dispose();
+            }
+
+            private void OnViewportGeometryChanged(GeometryChangedEvent change)
+            {
+                Rect viewport = change.newRect;
+                Sheet.Root.EnableInClassList("is-short-viewport",
+                    viewport.width > 0f && viewport.height > 0f &&
+                    viewport.height < viewport.width * ShortViewportAspect);
             }
 
             private static Label DetailLabel(string name)
@@ -1694,7 +1713,9 @@ namespace Gacha.Presentation
             ContentDownloadPreflightResult preflight = FailurePreflight(entry.Package.PackageId, queued, out _);
             downloadFailure.Conditions.text = preflight == null ? string.Empty : DescribePreflight(preflight);
             downloadFailure.Retry.SetLabel(L(bytes > 0 ? "content.action.resume" : "content.action.retry"));
-            downloadFailure.Retry.SetEnabled(CanConfirmRetry(preflight));
+            bool canRetry = CanConfirmRetry(preflight);
+            downloadFailure.Retry.SetEnabled(canRetry);
+            downloadFailure.Retry.Root.EnableInClassList("is-disabled", !canRetry);
             downloadFailure.Later.SetLabel(L("content.failure.later"));
         }
 

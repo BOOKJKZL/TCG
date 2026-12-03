@@ -689,7 +689,7 @@ namespace Gacha.Tests.PlayMode
                 safeArea.style.paddingTop = 60f;
                 safeArea.style.paddingRight = 12f;
                 safeArea.style.paddingBottom = 84f;
-                capture = CoreNeutralSceneCapture.BeginIfRequested(document, viewport,
+                capture = CoreNeutralSceneCapture.BeginForFixedViewport(document, viewport,
                     "Pokedex_RuntimeFixtureCapturesLocalizedGridAndReadyArtworkAfterResize; actual CollectionScene Pokédex controller; " +
                     "installed English taxonomy/artwork; empty memory-only collection progress; simulated logical viewport resizing");
                 Assert.That(controller.Open(), Is.True, controller.InitializationError);

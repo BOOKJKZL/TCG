@@ -47,6 +47,7 @@ namespace Gacha.Presentation
             Content.Q<VisualElement>("start-action-slot").Add(StartAction.Root);
             Shell.ContentSlot.Add(Content);
             ExitConfirmation = new MobileConfirmationPresenter();
+            ExitConfirmation.Root.AddToClassList("game-exit-confirmation");
             Shell.ModalLayer.Add(ExitConfirmation.Root);
             typography = MobileTypography.Bind(Content, MobileTypographyProfiles.Start);
 

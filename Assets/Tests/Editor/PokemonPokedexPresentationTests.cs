@@ -48,7 +48,7 @@ public sealed class PokemonPokedexPresentationTests
 
         Assert.That(source, Does.Contain("new MobilePageShell"));
         Assert.That(source, Does.Contain("new MobileTopBar"));
-        Assert.That(source, Does.Contain("new MobilePrimaryNavigation"));
+        Assert.That(source, Does.Match(@"\bMobilePrimaryNavigation\.CreateCollectionBar\(\s*MobileDestination\.Pokedex\s*,\s*NavigatePrimary\s*\)"));
         Assert.That(source, Does.Contain("new MobileActionControl"));
         Assert.That(source, Does.Contain("CollectionVirtualizationMethod.DynamicHeight"));
         Assert.That(source, Does.Not.Contain("new Button"));

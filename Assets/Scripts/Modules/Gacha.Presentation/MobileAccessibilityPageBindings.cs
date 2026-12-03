@@ -59,16 +59,19 @@ namespace Gacha.Presentation
             Text("title", sheet.Title, true);
         }
 
-        public void Confirmation(string id, MobileConfirmationPresenter confirmation)
+        public void Confirmation(string id, MobileConfirmationPresenter confirmation, bool cancelFirst = false)
         {
             registrations.Add(MobileAccessibility.RegisterModal(confirmation.Root, id,
                 () => confirmation.IsVisible, confirmation.TryCancel));
             Text("title", confirmation.Sheet.Title, true);
             Text("body", confirmation.Sheet.Body);
+            if (cancelFirst)
+                Action("cancel", confirmation.Cancel);
             Action("confirm", confirmation.Confirm);
             Action("confirm-danger", confirmation.DangerConfirm);
             Action("alternative", confirmation.Alternative);
-            Action("cancel", confirmation.Cancel);
+            if (!cancelFirst)
+                Action("cancel", confirmation.Cancel);
         }
 
         public void Navigation(MobilePrimaryNavigation navigation)
@@ -90,7 +93,7 @@ namespace Gacha.Presentation
             binding.Text("body", page.Body);
             binding.Action("start", page.StartAction);
             binding.Text("status", page.Status);
-            binding.Confirmation("exit", page.ExitConfirmation);
+            binding.Confirmation("exit", page.ExitConfirmation, cancelFirst: true);
             return binding;
         }
 
@@ -114,7 +117,7 @@ namespace Gacha.Presentation
             binding.Action("navigation/home", page.HomeNavigation);
             binding.Action("navigation/collection", page.CollectionNavigation);
             binding.Action("navigation/pokedex", page.PokedexNavigation);
-            binding.Confirmation("exit", page.ExitConfirmation);
+            binding.Confirmation("exit", page.ExitConfirmation, cancelFirst: true);
             return binding;
         }
 
