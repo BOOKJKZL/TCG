@@ -1749,6 +1749,22 @@ MonoBehaviour:
     m_Localized: "Retry"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445957
+    m_Localized: "Cards from this pack"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445958
+    m_Localized: "Pack details"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445959
+    m_Localized: "Cards you could find"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445960
+    m_Localized: "About this pack"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

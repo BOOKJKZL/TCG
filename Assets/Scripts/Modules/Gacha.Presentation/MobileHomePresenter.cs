@@ -154,13 +154,13 @@ namespace Gacha.Presentation
         public MobileActionControl InspectPackAction { get; }
         public MobileActionControl RetryContentAction { get; }
 
-        public void BindContent(HomeShowcaseData content, ICardTextureCache cache)
+        public void BindContent(HomeShowcaseData content, ICardTextureCache cache, string preferredProductId = null)
         {
             if (disposed) return;
             if (content == null) throw new ArgumentNullException(nameof(content));
             if (cache == null && (content.Packs.Any(p => p.Cover != null) || content.OwnedCards.Count > 0))
                 throw new ArgumentNullException(nameof(cache));
-            string previous = SelectedProductId;
+            string previous = preferredProductId ?? SelectedProductId;
             ReleaseImages();
             data = content;
             imageCache = cache;
@@ -173,6 +173,19 @@ namespace Gacha.Presentation
             RenderOwnedCards();
             RefreshText();
             ApplyAvailability();
+        }
+
+        public void RestoreProductActionFocus(bool fromPrepare)
+        {
+            MobileActionControl action = fromPrepare ? GachaFeatureAction : InspectPackAction;
+            string semanticId = fromPrepare ? "home/feature/gacha" : "home/pack/inspect";
+            action.Root.schedule.Execute(() =>
+            {
+                if (disposed || navigationPending || !action.IsAvailable)
+                    return;
+                ((ScrollView)Content).ScrollTo(action.Root);
+                action.Root.schedule.Execute(() => MobileAccessibility.RequestFocus(semanticId));
+            });
         }
 
         public void ShowLoading()

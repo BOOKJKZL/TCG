@@ -74,6 +74,8 @@ namespace Gacha.Tests.PlayMode
                 .Select(assembly => assembly.GetType("GachaViewController"))
                 .First(type => type != null);
             var store = new MemoryProgressStore();
+            var fontScale = new TestFontScaleSource();
+            using IDisposable fontScaleBinding = MobileTypography.OverrideSourceForTests(fontScale);
             PropertyInfo storeOverride = controllerType.GetProperty(
                 "InventoryStoreOverride",
                 BindingFlags.Static | BindingFlags.Public);
@@ -688,10 +690,81 @@ namespace Gacha.Tests.PlayMode
                 VisualElement revealAll = document.rootVisualElement.Q<VisualElement>("reveal-all-button");
                 Assert.That(revealAll, Is.Not.Null);
                 Assert.That(revealAll.ClassListContains("gacha-button--quiet"), Is.True);
-                Assert.That(InvokeBool(controller, "RevealAllCards"), Is.True);
+                ((ScrollView)revealStage).ScrollTo(revealAll);
+                yield return null;
+                int countBeforeOverview = store.ProductsOpened;
+                int progressBeforeOverview = (int)GetProperty(controller, "RevealedCount");
+                SendTap(revealAll);
+                yield return null;
+                Assert.That((string)GetProperty(controller, "CurrentStage"), Is.EqualTo("RevealOverview"));
+                Assert.That(store.ProductsOpened, Is.EqualTo(countBeforeOverview));
+                VisualElement overview = document.rootVisualElement.Q<VisualElement>("reveal-overview");
+                VisualElement overviewGrid = overview.Q<VisualElement>("reveal-overview-grid");
+                VisualElement resultAction = overview.Q<VisualElement>("reveal-overview-results");
+                Assert.That(bottomNavigation.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(resultAction.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                AssertContained(safeContent, resultAction.worldBound, "overview results action");
+                Assert.That(overviewGrid.childCount, Is.EqualTo(store.LastCommittedIds.Count));
+                accessibility.Refresh();
+                MobileAccessibilityNodeData[] overviewNodes = accessibility.Model.Nodes.ToArray();
+                MobileAccessibilityNodeData[] overviewCards = overviewNodes.Where(node =>
+                    node.Id.StartsWith("gacha/reveal-overview-card/", StringComparison.Ordinal)).ToArray();
+                Assert.That(overviewCards, Has.Length.EqualTo(overviewGrid.childCount));
+                for (int index = 0; index < overviewCards.Length; index++)
+                {
+                    PrintingDefinition printing = runtimeCatalog.Printings[store.LastCommittedIds[index]];
+                    string printedName = printing.GetDisplayName(printing.Identity.LanguageId);
+                    Assert.That(overviewGrid[index].Q<Label>(className: "gacha-summary-row__name").text,
+                        Is.EqualTo(printedName));
+                    Assert.That(overviewCards[index].Id, Is.EqualTo($"gacha/reveal-overview-card/{index}"));
+                    Assert.That(overviewCards[index].Label, Does.StartWith(printedName));
+                    Assert.That(overviewCards[index].Role, Is.EqualTo(MobileAccessibilityRole.Text));
+                    Assert.That(overviewCards[index].CanActivate, Is.False);
+                }
+                Assert.That(Array.FindIndex(overviewNodes, node => node.Id == "gacha/reveal-overview-results"),
+                    Is.GreaterThan(Array.IndexOf(overviewNodes, overviewCards[^1])));
+                if (visualCapture != null)
+                    yield return visualCapture.Capture("gacha-reveal-overview",
+                        "Visible single-pack grid in draw order, with the detailed result action", overview);
+
+                Label overviewTitle = document.rootVisualElement.Q<Label>("gacha-title");
+                Assert.That(overviewTitle.text, Is.EqualTo("Cards from this pack"));
+                Label overviewMetadata = overview.Q<Label>("reveal-overview-metadata");
+                float overviewFontSize = overviewMetadata.resolvedStyle.fontSize;
+                viewport.style.height = 840f;
+                fontScale.Set(2f);
+                ApplicationServices.Languages.SelectUiLanguage("zh");
+                yield return WaitForLocalizedUi(() => overviewTitle.text == "这一包的收获", "Chinese overview title");
+                Assert.That(overviewMetadata.text, Does.Contain("张卡牌"));
+                ApplicationServices.Languages.SelectUiLanguage("ja");
+                yield return WaitForLocalizedUi(() => overviewTitle.text == "このパックで出会ったカード", "Japanese overview title");
+                Assert.That(overviewMetadata.resolvedStyle.fontSize, Is.GreaterThan(overviewFontSize * 1.8f));
+                Rect shortSafeContent = InsetRect(safeArea.worldBound, safeArea.resolvedStyle);
+                AssertContained(shortSafeContent, resultAction.worldBound, "large-text overview results action");
+                ScrollView overviewScroll = overview.Q<ScrollView>("reveal-overview-scroll");
+                VisualElement lastCard = overviewGrid[overviewGrid.childCount - 1];
+                overviewScroll.ScrollTo(lastCard);
+                yield return null;
+                Assert.That(overviewScroll.contentViewport.worldBound.Overlaps(lastCard.worldBound), Is.True);
+                AssertContained(shortSafeContent, resultAction.worldBound, "overview action after scrolling");
+                viewport.style.height = 1600f;
+                fontScale.Set(1f);
+                ApplicationServices.Languages.SelectUiLanguage("en");
+                yield return WaitForLocalizedUi(() => overviewTitle.text == "Cards from this pack", "restored English overview title");
+
+                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                yield return null;
+                Assert.That((string)GetProperty(controller, "CurrentStage"), Is.EqualTo("Revealing"));
+                Assert.That((int)GetProperty(controller, "RevealedCount"), Is.EqualTo(progressBeforeOverview));
+                Assert.That(store.ProductsOpened, Is.EqualTo(countBeforeOverview));
+                Assert.That(overviewGrid.childCount, Is.Zero);
+                SendTap(revealAll);
+                yield return null;
+                SendTap(resultAction);
                 yield return null;
                 Assert.That((int)GetProperty(controller, "RevealedCount"), Is.EqualTo(11));
                 Assert.That((bool)GetProperty(controller, "IsSummaryVisible"), Is.True);
+                Assert.That(store.ProductsOpened, Is.EqualTo(countBeforeOverview));
                 Assert.That(InvokeBool(controller, "RevealAllCards"), Is.False);
 
                 VisualElement summaryProducts =
@@ -731,8 +804,11 @@ namespace Gacha.Tests.PlayMode
                 Assert.That((int)GetProperty(controller, "LastOpenedProductCount"), Is.EqualTo(10));
                 Assert.That((int)GetProperty(controller, "LastOpenedCardCount"), Is.EqualTo(110));
                 Assert.That(store.ProductsOpened, Is.EqualTo(13));
-                Assert.That(InvokeBool(controller, "RevealAllCards"), Is.True);
+                ((ScrollView)revealStage).ScrollTo(revealAll);
                 yield return null;
+                SendTap(revealAll);
+                yield return null;
+                Assert.That((string)GetProperty(controller, "CurrentStage"), Is.EqualTo("Summary"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-title").text,
                     Is.EqualTo("Batch complete"));
                 Assert.That(document.rootVisualElement.Q<Label>("summary-metadata").text,

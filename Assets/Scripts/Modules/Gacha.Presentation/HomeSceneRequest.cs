@@ -10,9 +10,15 @@ namespace Gacha.Presentation
         private static RequestKind kind;
         private static string requestedId;
         private static bool prepareProduct;
+        private static string returnProductId;
+        private static bool returnFromPrepare;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetRuntimeState() => Clear();
+        private static void ResetRuntimeState()
+        {
+            Clear();
+            ClearProductReturn();
+        }
 
         public static void RequestProduct(string productId, bool prepare)
         {
@@ -57,6 +63,26 @@ namespace Gacha.Presentation
                 printingId = requestedId;
             Clear();
             return true;
+        }
+
+        public static void RememberProductReturn(string productId, bool fromPrepare)
+        {
+            returnProductId = RequiredId(productId);
+            returnFromPrepare = fromPrepare;
+        }
+
+        public static bool TryConsumeProductReturn(out string productId, out bool fromPrepare)
+        {
+            productId = returnProductId;
+            fromPrepare = returnFromPrepare;
+            ClearProductReturn();
+            return productId != null;
+        }
+
+        public static void ClearProductReturn()
+        {
+            returnProductId = null;
+            returnFromPrepare = false;
         }
 
         public static void Clear()

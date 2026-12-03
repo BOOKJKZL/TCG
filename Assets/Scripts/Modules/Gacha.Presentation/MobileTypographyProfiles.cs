@@ -106,6 +106,8 @@ namespace Gacha.Presentation
             R("gacha-reveal-card__metadata", 16), R("gacha-summary-row__metadata", 16),
             R("gacha-product-row__name", 21), R("gacha-selected-product__name", 21),
             R("gacha-reveal-card__name", 21), R("gacha-summary-row__name", 21),
+            R("gacha-detail-section__title", 22), R("gacha-detail-example__name", 16),
+            R("gacha-detail-product-name", 32),
             R("gacha-rule-evidence", 14), R("gacha-rule-notice", 16), R("gacha-rule-badge", 16),
             R("gacha-odds-heading", 16), R("gacha-odds-row__name", 16), R("gacha-odds-row__value", 16),
             R("gacha-reveal-card__badge", 16), R("gacha-summary-row__badge", 16),

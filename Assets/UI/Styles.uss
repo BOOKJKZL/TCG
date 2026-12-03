@@ -608,14 +608,19 @@
 }
 
 .gacha-selection {
-    flex-direction: column;
+    flex-direction: row;
     min-height: 0;
 }
 
-.gacha-selection > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
-    flex-direction: row;
-    align-items: flex-start;
-    padding-bottom: 12px;
+.gacha-product-detail {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.gacha-detail-hero__aura {
+    display: none;
 }
 
 .gacha-product-list {
@@ -1249,6 +1254,89 @@
     align-self: center;
     margin-left: 8px;
     margin-right: 8px;
+}
+
+.gacha-opening__body.is-reveal-overview #back-to-products-button {
+    display: none;
+}
+
+.gacha-reveal-overview {
+    align-items: stretch;
+    justify-content: flex-start;
+}
+
+.gacha-reveal-overview__scroll {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.gacha-reveal-overview__metadata,
+.gacha-reveal-overview__saved,
+.gacha-reveal-overview__card .gacha-summary-row__name {
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.gacha-reveal-overview__metadata {
+    margin: 8px 0 16px 0;
+}
+
+.gacha-reveal-overview__grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.gacha-reveal-overview__card {
+    width: 31%;
+    min-width: 138px;
+    max-width: 238px;
+    margin: 0 1% 16px 1%;
+    flex-shrink: 0;
+    align-items: stretch;
+}
+
+.gacha-reveal-overview__image {
+    width: 100%;
+    height: 228px;
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: var(--home-aura-inner);
+    margin-bottom: 6px;
+}
+
+.gacha-reveal-overview__image .async-card-image {
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.gacha-reveal-overview__image .async-card-image.is-failed {
+    display: none;
+}
+
+.gacha-reveal-overview__card .gacha-summary-row__badge {
+    margin: 4px 0 0 0;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.gacha-reveal-overview__product {
+    padding-top: 12px;
+    border-top-width: 1px;
+    border-top-color: var(--home-card-border);
+}
+
+.gacha-opening-host .gacha-reveal-overview__saved {
+    color: var(--home-accent-ink);
+    margin: 8px 0 12px 0;
+}
+
+.gacha-reveal-overview__results {
+    flex-shrink: 0;
+    min-height: 50px;
+    margin-top: 10px;
 }
 
 .gacha-summary {
@@ -2024,16 +2112,6 @@
     flex-direction: column;
 }
 
-.gacha-opening .mobile-layout--compact .gacha-selection > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
-    flex-direction: column;
-    align-items: stretch;
-}
-
-.gacha-opening .mobile-layout--compact .gacha-selected-product-scroll {
-    flex-grow: 0;
-    flex-shrink: 0;
-}
-
 .gacha-opening .mobile-layout--compact .gacha-product-list {
     width: 100%;
     height: 220px;
@@ -2755,4 +2833,154 @@
 .gacha-opening-host .gacha-summary-row__badge.is-new {
     color: var(--home-accent-ink);
     background-color: var(--home-selected);
+}
+
+
+.gacha-selection.is-pack-detail .gacha-selected-product {
+    padding: 12px 12px 24px;
+    border-width: 0;
+    background-color: transparent;
+    align-items: stretch;
+}
+
+.gacha-selection.is-pack-detail .gacha-selected-product__hero {
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    margin-bottom: 18px;
+}
+
+.gacha-selection.is-pack-detail .gacha-detail-hero__aura {
+    display: flex;
+    position: absolute;
+    width: 272px;
+    max-width: 90%;
+    height: 252px;
+    border-radius: 140px;
+    background-color: var(--home-aura-outer);
+}
+
+.gacha-selection.is-pack-detail .gacha-selected-product__art {
+    width: 207px;
+    max-width: 78%;
+    min-height: 276px;
+    margin-bottom: 0;
+    padding: 22px 12px;
+    border-width: 2px;
+    border-color: var(--home-card-border);
+    border-radius: 12px;
+    background-color: var(--home-aura-inner);
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.gacha-selection.is-pack-detail .gacha-selected-product__art .async-card-image {
+    width: 156px;
+    max-width: 100%;
+    height: 217px;
+}
+
+.gacha-selection.is-pack-detail .gacha-selected-product__body {
+    margin-left: 0;
+}
+
+.gacha-selection.is-pack-detail .gacha-selected-product__name,
+.gacha-selection.is-pack-detail .gacha-selected-product__metadata {
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.gacha-detail-product-name {
+    font-size: 32px;
+}
+
+.gacha-selection.is-pack-detail .gacha-rule-badge {
+    align-self: center;
+    max-width: 100%;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.gacha-detail-section,
+.gacha-selection.is-pack-detail .gacha-detail-rule {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top-width: 1px;
+    border-top-color: var(--home-card-border);
+}
+
+.gacha-detail-section__title {
+    color: var(--home-text);
+    font-size: 22px;
+    -unity-font-style: bold;
+    white-space: normal;
+}
+
+.gacha-detail-examples__list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.gacha-detail-example {
+    flex-grow: 1;
+    flex-basis: 21%;
+    min-width: 96px;
+    max-width: 50%;
+    margin: 4px;
+    align-items: center;
+}
+
+.gacha-detail-example__art.async-card-image {
+    width: 100%;
+    max-width: 128px;
+    height: 154px;
+}
+
+.gacha-detail-example__name {
+    align-self: stretch;
+    margin-top: 4px;
+    color: var(--home-secondary);
+    font-size: 16px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.gacha-selection.is-pack-detail .gacha-source-list {
+    flex-direction: column;
+}
+
+.gacha-selection.is-pack-detail .gacha-source-button {
+    align-self: stretch;
+    margin-right: 0;
+}
+
+.gacha-selection.is-pack-detail .gacha-odds-row__name {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.gacha-detail-footer {
+    flex-shrink: 0;
+    padding: 8px 12px 0;
+    border-top-width: 1px;
+    border-top-color: var(--home-card-border);
+    background-color: var(--home-canvas);
+}
+
+.gacha-opening .mobile-layout--compact .gacha-detail-footer .gacha-batch-actions {
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.gacha-opening .gacha-detail-footer .gacha-batch-actions .gacha-button {
+    width: auto;
+    flex-basis: 0;
+    flex-shrink: 1;
+    margin: 0 0 0 8px;
+}
+
+.gacha-opening .gacha-detail-footer .gacha-batch-actions .gacha-button--primary {
+    margin-left: 0;
+    flex-grow: 2;
 }

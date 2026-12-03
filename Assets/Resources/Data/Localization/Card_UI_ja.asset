@@ -1758,6 +1758,22 @@ MonoBehaviour:
     m_Localized: "再試行"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445957
+    m_Localized: "このパックで出会ったカード"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445958
+    m_Localized: "パック詳細"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445959
+    m_Localized: "出現するカードの一部"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445960
+    m_Localized: "このパックについて"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

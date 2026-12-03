@@ -22,6 +22,7 @@ public sealed class GachaViewController : MonoBehaviour
         Opening,
         CommittedFailure,
         Revealing,
+        RevealOverview,
         Summary,
         Recovery,
         History,
@@ -112,11 +113,28 @@ public sealed class GachaViewController : MonoBehaviour
     private string requestedHomeProductId;
     private bool prepareHomeProduct;
     private bool homeProductUnavailable;
+    private string homeProductId;
+    private bool homeProductPrepared;
+    private bool homePackDetail;
     private GachaPageState historyReturnPage;
 
     private VisualElement root;
     private VisualElement body;
     private VisualElement selectionPage;
+    private ScrollView selectedProductScroll;
+    private VisualElement selectedProductDetail;
+    private VisualElement detailExamples;
+    private VisualElement detailExamplesList;
+    private Label detailExamplesTitle;
+    private Label detailRuleTitle;
+    private MobileActionControl detailPokedexAction;
+    private VisualElement batchActions;
+    private VisualElement scrollingActions;
+    private VisualElement detailFooter;
+    private readonly List<AsyncCardImageView> detailPreviewImages = new List<AsyncCardImageView>();
+    private readonly List<IDisposable> detailPreviewSemantics = new List<IDisposable>();
+    private readonly List<IDisposable> ruleSourceSemantics = new List<IDisposable>();
+    private readonly List<IDisposable> oddsSemantics = new List<IDisposable>();
     private VisualElement openingPage;
     private VisualElement selectedArtSlot;
     private VisualElement oddsList;
@@ -130,6 +148,9 @@ public sealed class GachaViewController : MonoBehaviour
     private VisualElement revealCard;
     private VisualElement revealAura;
     private VisualElement revealArtSlot;
+    private VisualElement revealOverview;
+    private ScrollView revealOverviewScroll;
+    private VisualElement revealOverviewGrid;
     private VisualElement summaryStage;
     private ListView productList;
     private ScrollView summaryList;
@@ -174,6 +195,9 @@ public sealed class GachaViewController : MonoBehaviour
     private Label revealName;
     private Label revealMetadata;
     private Label revealNewBadge;
+    private Label revealOverviewMetadata;
+    private Label revealOverviewProduct;
+    private Label revealOverviewSaved;
     private Label summaryTitle;
     private Label summaryMetadata;
     private Label openingStatistics;
@@ -191,6 +215,7 @@ public sealed class GachaViewController : MonoBehaviour
     private MobileActionControl tearAction;
     private MobileActionControl revealAction;
     private MobileActionControl revealAllAction;
+    private MobileActionControl revealOverviewResultsAction;
     private MobileActionControl backToProductsAction;
     private MobileActionControl openAgainAction;
     private MobileActionControl summaryCollectionAction;
@@ -204,8 +229,10 @@ public sealed class GachaViewController : MonoBehaviour
     private MobileActionControl errorHomeAction;
     private readonly List<MobileActionControl> ruleSourceActions = new List<MobileActionControl>();
     private readonly List<SummaryRow> summaryRows = new List<SummaryRow>();
+    private readonly List<SummaryRow> revealOverviewRows = new List<SummaryRow>();
     private readonly List<AsyncCardImageView> summaryPreviews = new List<AsyncCardImageView>();
     private IVisualElementScheduledItem summaryThumbnailRefresh;
+    private IVisualElementScheduledItem revealOverviewThumbnailRefresh;
 
     private AsyncCardImageView selectedImage;
     private AsyncCardImageView revealImage;
@@ -310,6 +337,12 @@ public sealed class GachaViewController : MonoBehaviour
             summaryList.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         }
         ClearSummaryRows();
+        if (revealOverviewScroll != null)
+        {
+            revealOverviewScroll.verticalScroller.valueChanged -= OnRevealOverviewScrollChanged;
+            revealOverviewScroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnRevealOverviewViewportChanged);
+        }
+        CloseRevealOverview();
         if (openingHistoryResultList != null)
         {
             openingHistoryResultList.verticalScroller.valueChanged -= OnOpeningHistoryResultScrollChanged;
@@ -324,6 +357,9 @@ public sealed class GachaViewController : MonoBehaviour
             productList.selectionChanged -= OnProductSelectionChanged;
         openingHistoryList?.Query<VisualElement>(className: "gacha-history-item").ForEach(DestroyHistoryRow);
         DisposeRuleSourceActions();
+        ClearDetailPreviews();
+        ClearSemantics(oddsSemantics);
+        DisposeAction(ref detailPokedexAction);
         confirmationPresenter?.Dispose();
         confirmationPresenter = null;
         if (packCarousel != null)
@@ -341,6 +377,7 @@ public sealed class GachaViewController : MonoBehaviour
         DisposeAction(ref tearAction);
         DisposeAction(ref revealAction);
         DisposeAction(ref revealAllAction);
+        DisposeAction(ref revealOverviewResultsAction);
         DisposeAction(ref backToProductsAction);
         DisposeAction(ref openAgainAction);
         DisposeAction(ref summaryCollectionAction);
@@ -470,6 +507,8 @@ public sealed class GachaViewController : MonoBehaviour
         ApplyActionAvailability();
         SetStatus(CardUiText.Get("common.status.loading"), false);
         HomeSceneRequest.TryConsumeProduct(out requestedHomeProductId, out prepareHomeProduct);
+        homeProductId = requestedHomeProductId;
+        homeProductPrepared = prepareHomeProduct;
     }
 
     private bool LoadCatalog(bool forceReload)
@@ -567,7 +606,13 @@ public sealed class GachaViewController : MonoBehaviour
             return;
         }
         if (prepare)
+        {
             RequestOpenConfirmation(1);
+            return;
+        }
+        SetHomePackDetail(true);
+        selectedProductScroll.scrollOffset = Vector2.zero;
+        root.schedule.Execute(() => MobileAccessibility.RequestFocus("gacha/title"));
     }
 
     public void OnOpenPack()
@@ -619,7 +664,15 @@ public sealed class GachaViewController : MonoBehaviour
                     return;
                 PrepareSelectedBatch(productCount);
             },
-            () => pendingConfirmationCount = 0,
+            () =>
+            {
+                pendingConfirmationCount = 0;
+                if (homePackDetail && pageState == GachaPageState.Selection)
+                {
+                    string target = productCount == 1 ? "gacha/prepare" : "gacha/prepare-ten";
+                    root.schedule.Execute(() => MobileAccessibility.RequestFocus(target));
+                }
+            },
             false);
         return true;
     }
@@ -820,16 +873,20 @@ public sealed class GachaViewController : MonoBehaviour
 
     public bool RevealAllCards()
     {
-        if (pageState != GachaPageState.Revealing || !HasCommittedPresentation ||
-            packAnimating || revealEntries.Count == 0 || IsSummaryVisible)
+        if (pageState != GachaPageState.Revealing || !CanFinishReveal)
             return false;
 
-        revealAnimation?.Pause();
-        revealAnimation = null;
-        revealAnimating = false;
+        FinishReveal();
+        return true;
+    }
+
+    private bool CanFinishReveal => HasCommittedPresentation && !packAnimating &&
+        revealEntries.Count > 0 && !IsSummaryVisible;
+
+    private void FinishReveal()
+    {
         revealIndex = revealEntries.Count - 1;
         ShowSummary();
-        return true;
     }
 
     public void MenuBtnClick()
@@ -851,6 +908,15 @@ public sealed class GachaViewController : MonoBehaviour
             // Inventory was committed before presentation. Back skips to its receipt, never redraws.
             CompleteActiveAnimationsForPause();
             RevealAllCards();
+        }
+        else if (pageState == GachaPageState.RevealOverview)
+        {
+            CloseRevealOverview();
+            pageState = GachaPageState.Revealing;
+            revealStage.style.display = DisplayStyle.Flex;
+            ApplyOpeningHeader();
+            ApplyActionAvailability();
+            FocusOpeningStage(GachaPageState.Revealing, "gacha/reveal-all");
         }
         else if (pageState == GachaPageState.History)
         {
@@ -884,6 +950,11 @@ public sealed class GachaViewController : MonoBehaviour
         SetStatus(CardUiText.Get("common.navigation.loading"), false);
         ApplyActionAvailability();
         string sceneName = MobilePrimaryNavigation.SceneName(destination);
+        bool returningToHomeProduct = destination == MobileDestination.Home && homeProductId != null;
+        if (returningToHomeProduct)
+            HomeSceneRequest.RememberProductReturn(homeProductId, homeProductPrepared);
+        if (destination == MobileDestination.Pokedex)
+            HomeSceneRequest.RequestPokedex();
         if (destination == MobileDestination.Content)
             ContentReturnNavigation.RememberCurrentScene(MobilePrimaryNavigation.SceneName(MobileDestination.Gacha));
         if (destination == MobileDestination.Settings)
@@ -896,6 +967,10 @@ public sealed class GachaViewController : MonoBehaviour
         }
         void Failed(Exception exception)
         {
+            if (returningToHomeProduct)
+                HomeSceneRequest.ClearProductReturn();
+            if (destination == MobileDestination.Pokedex)
+                HomeSceneRequest.Clear();
             if (destroyed)
                 return;
             navigationRequested = false;
@@ -929,6 +1004,15 @@ public sealed class GachaViewController : MonoBehaviour
     private void QueryVisualElements()
     {
         selectionPage = Required<VisualElement>("gacha-selection-page");
+        selectedProductScroll = Required<ScrollView>("selected-product-scroll");
+        selectedProductDetail = Required<VisualElement>("gacha-product-detail");
+        detailExamples = Required<VisualElement>("gacha-detail-examples");
+        detailExamplesList = Required<VisualElement>("gacha-detail-examples-list");
+        detailExamplesTitle = Required<Label>("gacha-detail-examples-title");
+        detailRuleTitle = Required<Label>("gacha-detail-rule-title");
+        batchActions = Required<VisualElement>("gacha-batch-actions");
+        scrollingActions = Required<VisualElement>("gacha-scrolling-actions");
+        detailFooter = Required<VisualElement>("gacha-detail-footer");
         openingPage = Required<VisualElement>("gacha-opening-page");
         selectedArtSlot = Required<VisualElement>("selected-art-slot");
         oddsList = Required<VisualElement>("odds-list");
@@ -942,6 +1026,14 @@ public sealed class GachaViewController : MonoBehaviour
         revealCard = Required<VisualElement>("reveal-card");
         revealAura = Required<VisualElement>("reveal-aura");
         revealArtSlot = Required<VisualElement>("reveal-art-slot");
+        revealOverview = Required<VisualElement>("reveal-overview");
+        revealOverviewScroll = Required<ScrollView>("reveal-overview-scroll");
+        revealOverviewScroll.verticalScroller.valueChanged += OnRevealOverviewScrollChanged;
+        revealOverviewScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnRevealOverviewViewportChanged);
+        revealOverviewGrid = Required<VisualElement>("reveal-overview-grid");
+        revealOverviewMetadata = Required<Label>("reveal-overview-metadata");
+        revealOverviewProduct = Required<Label>("reveal-overview-product");
+        revealOverviewSaved = Required<Label>("reveal-overview-saved");
         summaryStage = Required<VisualElement>("summary-stage");
         productList = Required<ListView>("product-list");
         summaryList = Required<ScrollView>("summary-list");
@@ -1438,6 +1530,10 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility.ListPosition("products-position", productList, () => title.text);
         accessibility.Text("selected-name", selectedName, true);
         accessibility.Text("selected-metadata", selectedMetadata);
+        accessibility.ScrollPosition("detail-position", selectedProductScroll, () => selectedName.text);
+        accessibility.Text("examples", detailExamplesTitle, true);
+        accessibility.Action("detail-pokedex", detailPokedexAction);
+        accessibility.Text("detail-rule", detailRuleTitle, true);
         accessibility.Text("rule", ruleBadge);
         accessibility.Text("rule-notice", ruleNotice);
         accessibility.Text("rule-evidence", ruleEvidenceSummary);
@@ -1455,6 +1551,11 @@ public sealed class GachaViewController : MonoBehaviour
         accessibility.Text("reveal-new", revealNewBadge);
         accessibility.Action("reveal", revealAction);
         accessibility.Action("reveal-all", revealAllAction);
+        accessibility.Text("reveal-overview-metadata", revealOverviewMetadata);
+        accessibility.Text("reveal-overview-product", revealOverviewProduct);
+        accessibility.Text("reveal-overview-saved", revealOverviewSaved);
+        accessibility.ScrollPosition("reveal-overview-position", revealOverviewScroll, () => title.text);
+        accessibility.Action("reveal-overview-results", revealOverviewResultsAction);
         accessibility.Text("summary-title", summaryTitle, true);
         accessibility.Text("summary-metadata", summaryMetadata);
         accessibility.ScrollPosition("summary-position", summaryList, () => summaryTitle.text);
@@ -1500,6 +1601,9 @@ public sealed class GachaViewController : MonoBehaviour
         prepareTenAction = new MobileActionControl(
             Required<VisualElement>("prepare-ten-button"),
             () => RequestOpenConfirmation(10));
+        detailPokedexAction = new MobileActionControl(
+            Required<VisualElement>("gacha-detail-pokedex"),
+            () => NavigatePrimary(MobileDestination.Pokedex));
         tearAction = new MobileActionControl(
             Required<VisualElement>("tear-pack-button"),
             TearFromAccessibleAction);
@@ -1508,7 +1612,14 @@ public sealed class GachaViewController : MonoBehaviour
             () => RevealNextCard());
         revealAllAction = new MobileActionControl(
             Required<VisualElement>("reveal-all-button"),
-            () => RevealAllCards());
+            ShowRevealOverview);
+        revealOverviewResultsAction = new MobileActionControl(
+            Required<VisualElement>("reveal-overview-results"),
+            () =>
+            {
+                if (pageState == GachaPageState.RevealOverview)
+                    FinishReveal();
+            });
         backToProductsAction = new MobileActionControl(
             Required<VisualElement>("back-to-products-button"),
             () =>
@@ -1568,18 +1679,25 @@ public sealed class GachaViewController : MonoBehaviour
         productList.itemsSource = products;
         productList.Rebuild();
 
-        ProductDefinition next = requestedHomeProductId != null
-            ? products.FirstOrDefault(product => product.Id == requestedHomeProductId)
+        string exactProductId = requestedHomeProductId ?? (homePackDetail ? homeProductId : null);
+        ProductDefinition next = exactProductId != null
+            ? products.FirstOrDefault(product => product.Id == exactProductId)
             : products.FirstOrDefault(product => product.Id == productId) ?? products.FirstOrDefault();
         if (next == null)
         {
             selectedProduct = null;
             selectedProfile = null;
+            selectedOdds = null;
             selectedImage?.Unbind();
+            bool unavailableDetail = homePackDetail;
+            SetHomePackDetail(false);
+            selectedProductDetail.AddToClassList("is-hidden");
+            homeProductUnavailable = unavailableDetail;
             productList.SetSelectionWithoutNotify(Array.Empty<int>());
             prepareAction.SetEnabled(false);
             prepareTenAction.SetEnabled(false);
-            SetStatus(CardUiText.Get("gacha.status.no_products"), true);
+            SetStatus(CardUiText.Get(unavailableDetail
+                ? "home.request.product_unavailable" : "gacha.status.no_products"), true);
             manageContentAction.Root.style.display = DisplayStyle.Flex;
             RefreshOpeningJournal();
             ApplyActionAvailability();
@@ -1677,6 +1795,7 @@ public sealed class GachaViewController : MonoBehaviour
     private void SelectProduct(ProductDefinition product)
     {
         homeProductUnavailable = false;
+        selectedProductDetail.RemoveFromClassList("is-hidden");
         selectedProduct = product;
         productId = product.Id;
         ApplyTheme(ProductOpeningThemeService.Resolve(product));
@@ -1706,8 +1825,94 @@ public sealed class GachaViewController : MonoBehaviour
             selectedImage.Bind(cover);
         else
             selectedImage.Unbind();
+        if (homePackDetail)
+            BuildDetailPreviews();
         BuildOddsList();
         SetStatus(string.Empty, false);
+    }
+
+    private void SetHomePackDetail(bool visible)
+    {
+        if (homePackDetail == visible)
+            return;
+        homePackDetail = visible;
+        selectionPage.EnableInClassList("is-pack-detail", visible);
+        productList.EnableInClassList("is-hidden", visible);
+        typography.UnregisterSubtree(selectedName);
+        selectedName.EnableInClassList("gacha-detail-product-name", visible);
+        typography.RegisterSubtree(selectedName);
+        detailRuleTitle.EnableInClassList("is-hidden", !visible);
+        detailFooter.EnableInClassList("is-hidden", !visible);
+        batchActions.RemoveFromHierarchy();
+        (visible ? detailFooter : scrollingActions).Add(batchActions);
+        if (visible)
+            BuildDetailPreviews();
+        else
+        {
+            selectedArtSlot.style.backgroundImage = StyleKeyword.None;
+            ClearDetailPreviews();
+        }
+        ApplyOpeningHeader();
+        ApplyActionAvailability();
+    }
+
+    private void BuildDetailPreviews()
+    {
+        ClearDetailPreviews();
+        selectedArtSlot.style.backgroundImage = selectedThemeArtwork == null
+            ? new StyleBackground(StyleKeyword.None) : new StyleBackground(selectedThemeArtwork);
+        string languageId = ApplicationServices.Languages.ContentLanguage.ResolvedLanguageId;
+        ProductDrawRules rules = selectedProfile.Rules;
+        IEnumerable<PrintingDefinition> examples = rules.Slots
+            .SelectMany(slot => rules.Pools[slot.PoolId].Entries)
+            .Select(entry => entry.PrintingId)
+            .Distinct(StringComparer.Ordinal)
+            .Select(printingId => catalog.Printings[printingId])
+            .Where(printing => string.Equals(printing.Identity.LanguageId, languageId, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(printing => string.IsNullOrWhiteSpace(printing.ImageRelativePath))
+            .Take(4);
+        foreach (PrintingDefinition printing in examples)
+        {
+            var tile = new VisualElement { userData = printing.Id };
+            tile.AddToClassList("gacha-detail-example");
+            if (!string.IsNullOrWhiteSpace(printing.ImageRelativePath))
+            {
+                var image = new AsyncCardImageView(textureCache, true);
+                image.Element.AddToClassList("gacha-detail-example__art");
+                image.Bind(printing);
+                detailPreviewImages.Add(image);
+                tile.Add(image.Element);
+            }
+            var name = new Label(DisplayName(printing, printing.Identity.LanguageId));
+            name.AddToClassList("gacha-detail-example__name");
+            tile.Add(name);
+            detailExamplesList.Add(tile);
+            MobileTypography.Bind(tile, MobileTypographyProfiles.Gacha);
+            detailPreviewSemantics.Add(MobileAccessibility.RegisterText(tile,
+                $"detail-card/{printing.Id}", () => name.text));
+        }
+        detailExamples.EnableInClassList("is-hidden", detailExamplesList.childCount == 0);
+    }
+
+    private void ClearDetailPreviews()
+    {
+        ClearSemantics(detailPreviewSemantics);
+        foreach (AsyncCardImageView image in detailPreviewImages)
+            image.Dispose();
+        detailPreviewImages.Clear();
+        if (detailExamplesList == null)
+            return;
+        foreach (VisualElement tile in detailExamplesList.Children())
+            MobileTypography.Unbind(tile, MobileTypographyProfiles.Gacha);
+        detailExamplesList.Clear();
+        detailExamples.AddToClassList("is-hidden");
+    }
+
+    private static void ClearSemantics(List<IDisposable> registrations)
+    {
+        foreach (IDisposable registration in registrations)
+            registration.Dispose();
+        registrations.Clear();
     }
 
     private void ApplyTheme(ProductOpeningTheme theme)
@@ -1743,6 +1948,9 @@ public sealed class GachaViewController : MonoBehaviour
     private void BuildOddsList()
     {
         RefreshOddsHeading();
+        ClearSemantics(oddsSemantics);
+        foreach (VisualElement row in oddsList.Children())
+            MobileTypography.Unbind(row, MobileTypographyProfiles.Gacha);
         oddsList.Clear();
         if (selectedOdds == null)
             return;
@@ -1761,6 +1969,8 @@ public sealed class GachaViewController : MonoBehaviour
             row.Add(valueLabel);
             oddsList.Add(row);
             MobileTypography.Bind(row, MobileTypographyProfiles.Gacha);
+            oddsSemantics.Add(MobileAccessibility.RegisterText(row, $"odds/{odds.RarityId}",
+                () => $"{nameLabel.text} · {valueLabel.text}"));
         }
     }
 
@@ -1882,6 +2092,9 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void ShowSummary()
     {
+        bool fromOverview = pageState == GachaPageState.RevealOverview;
+        if (fromOverview)
+            CloseRevealOverview();
         packParticles.Stop();
         revealParticles.Stop();
         revealAnimation?.Pause();
@@ -1895,12 +2108,109 @@ public sealed class GachaViewController : MonoBehaviour
         BuildSummaryArtwork();
         summaryStage.style.display = DisplayStyle.Flex;
         ScheduleSummaryThumbnails();
+        ApplyOpeningHeader();
         ApplyActionAvailability();
         RememberOpeningProgress(true);
+        if (fromOverview)
+            FocusOpeningStage(GachaPageState.Summary, "gacha/summary-title");
         if (ActiveNewPrintingCount > 0)
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
         else
             UIFeedbackService.Play(FeedbackCue.Confirm);
+    }
+
+    private void ShowRevealOverview()
+    {
+        if (pageState != GachaPageState.Revealing || !CanFinishReveal || revealAnimating)
+            return;
+        if (preparedProductCount != 1)
+        {
+            FinishReveal();
+            return;
+        }
+
+        pageState = GachaPageState.RevealOverview;
+        revealStage.style.display = DisplayStyle.None;
+        revealOverview.style.display = DisplayStyle.Flex;
+        revealOverviewScroll.scrollOffset = Vector2.zero;
+        for (int index = 0; index < revealEntries.Count; index++)
+        {
+            RevealEntry entry = revealEntries[index];
+            var card = new VisualElement();
+            card.AddToClassList("gacha-reveal-overview__card");
+            var image = new VisualElement { pickingMode = PickingMode.Ignore };
+            image.AddToClassList("gacha-reveal-overview__image");
+            card.Add(image);
+            var name = new Label(DisplayName(entry.Printing, entry.Printing.Identity.LanguageId));
+            name.AddToClassList("gacha-summary-row__name");
+            card.Add(name);
+            Label badge = null;
+            if (entry.Award.IsNew)
+            {
+                badge = new Label { pickingMode = PickingMode.Ignore };
+                badge.AddToClassList("gacha-summary-row__badge");
+                badge.AddToClassList("is-new");
+                card.Add(badge);
+            }
+            string id = "reveal-overview-card/" + index.ToString(CultureInfo.InvariantCulture);
+            MobileTypography.Bind(card, MobileTypographyProfiles.Gacha);
+            IDisposable reading = MobileAccessibility.RegisterText(card, id,
+                () => badge == null ? name.text : $"{name.text}. {badge.text}", before: revealOverviewProduct);
+            revealOverviewRows.Add(new SummaryRow { Root = card, Thumbnail = image, Printing = entry.Printing, Accessibility = reading });
+            revealOverviewGrid.Add(card);
+        }
+        ApplyOpeningHeader();
+        ApplyRevealOverviewText();
+        ApplyActionAvailability();
+        ScheduleRevealOverviewThumbnails();
+        FocusOpeningStage(GachaPageState.RevealOverview, "gacha/title");
+    }
+
+    private void ApplyRevealOverviewText()
+    {
+        revealOverviewMetadata.text = CardUiText.Format("gacha.summary.metadata", revealEntries.Count,
+            ActiveNewPrintingCount, ActiveProductOrdinal);
+        revealOverviewProduct.text = DisplayName(selectedProduct, frozenContentLanguageId);
+        revealOverviewSaved.text = CardUiText.Get("gacha.recovery.saved");
+        revealOverviewResultsAction.SetLabel(CardUiText.Get("gacha.action.view_results"));
+        foreach (SummaryRow row in revealOverviewRows)
+        {
+            Label badge = row.Root.Q<Label>(className: "gacha-summary-row__badge");
+            if (badge != null)
+                badge.text = CardUiText.Get("common.badge.new");
+        }
+    }
+
+    private void FocusOpeningStage(GachaPageState expected, string target)
+    {
+        root.schedule.Execute(() =>
+        {
+            if (!destroyed && pageState == expected)
+                MobileAccessibility.RequestFocus(target);
+        });
+    }
+
+    private void CloseRevealOverview()
+    {
+        revealOverviewThumbnailRefresh?.Pause();
+        revealOverviewThumbnailRefresh = null;
+        if (revealOverview != null)
+            revealOverview.style.display = DisplayStyle.None;
+        ClearResultRows(revealOverviewRows, revealOverviewGrid);
+    }
+
+    private void OnRevealOverviewScrollChanged(float _) => ScheduleRevealOverviewThumbnails();
+    private void OnRevealOverviewViewportChanged(GeometryChangedEvent _) => ScheduleRevealOverviewThumbnails();
+
+    private void ScheduleRevealOverviewThumbnails()
+    {
+        if (destroyed || pageState != GachaPageState.RevealOverview || revealOverviewThumbnailRefresh != null)
+            return;
+        revealOverviewThumbnailRefresh = revealOverviewGrid.schedule.Execute(() =>
+        {
+            revealOverviewThumbnailRefresh = null;
+            UpdateResultThumbnails(revealOverviewRows, revealOverviewScroll.contentViewport.worldBound);
+        });
     }
 
     private void BuildSummaryList()
@@ -1958,7 +2268,7 @@ public sealed class GachaViewController : MonoBehaviour
         ClearResultRows(summaryRows, summaryList);
     }
 
-    private static void ClearResultRows(List<SummaryRow> rows, ScrollView list)
+    private static void ClearResultRows(List<SummaryRow> rows, VisualElement list)
     {
         foreach (SummaryRow row in rows)
         {
@@ -2066,6 +2376,7 @@ public sealed class GachaViewController : MonoBehaviour
         packStage.style.display = DisplayStyle.None;
         revealStage.style.display = DisplayStyle.None;
         summaryStage.style.display = DisplayStyle.None;
+        CloseRevealOverview();
         ClearSummaryRows();
         ClearSummaryArtwork();
         packCarousel?.Reset();
@@ -2221,6 +2532,9 @@ public sealed class GachaViewController : MonoBehaviour
         errorPresenter?.RefreshLanguage();
         prepareAction?.SetLabel(CardUiText.Get("gacha.action.open_one"));
         prepareTenAction?.SetLabel(CardUiText.Get("gacha.action.open_ten"));
+        detailExamplesTitle.text = CardUiText.Get("gacha.detail.examples");
+        detailRuleTitle.text = CardUiText.Get("gacha.detail.rules");
+        detailPokedexAction?.SetLabel(CardUiText.Get("home.nav.pokedex"));
         tearAction?.SetLabel(CardUiText.Get("gacha.action.tear"));
         packCarousel?.SetPositionFormatter((index, count) =>
             CardUiText.Format("gacha.pack.selection", index, count));
@@ -2238,6 +2552,8 @@ public sealed class GachaViewController : MonoBehaviour
         }
         if (pageState == GachaPageState.Recovery)
             ApplyRecoveryText();
+        if (pageState == GachaPageState.RevealOverview)
+            ApplyRevealOverviewText();
         primaryNavigation?.RefreshText();
         RefreshOddsHeading();
         if (selectedProduct != null)
@@ -2314,10 +2630,14 @@ public sealed class GachaViewController : MonoBehaviour
     {
         bool historyOpen = pageState == GachaPageState.History;
         bool recoveryOpen = pageState == GachaPageState.Recovery;
+        bool detailOpen = homePackDetail && pageState == GachaPageState.Selection;
+        bool overviewOpen = pageState == GachaPageState.RevealOverview;
         title.text = CardUiText.Get(historyOpen ? historyViewedEntry == null ?
             "gacha.history.title" : "gacha.history.result_title" :
-            recoveryOpen ? "gacha.recovery.title" : "gacha.title");
-        subtitle.text = historyOpen || recoveryOpen ? string.Empty : CardUiText.Get("gacha.subtitle");
+            recoveryOpen ? "gacha.recovery.title" :
+            detailOpen ? "gacha.detail.title" :
+            overviewOpen ? "gacha.reveal.overview_title" : "gacha.title");
+        subtitle.text = historyOpen || recoveryOpen || detailOpen || overviewOpen ? string.Empty : CardUiText.Get("gacha.subtitle");
     }
 
     private void OpenContentManagement()
@@ -2362,6 +2682,7 @@ public sealed class GachaViewController : MonoBehaviour
         confirmationPresenter?.Hide();
         if (pageState == GachaPageState.Opening ||
             pageState == GachaPageState.Revealing ||
+            pageState == GachaPageState.RevealOverview ||
             pageState == GachaPageState.Summary ||
             pageState == GachaPageState.Recovery ||
             pageState == GachaPageState.History)
@@ -2422,6 +2743,9 @@ public sealed class GachaViewController : MonoBehaviour
             ruleSourceActions.Add(action);
             ruleSourceList.Add(action.Root);
             MobileTypography.Bind(action.Root, MobileTypographyProfiles.Gacha);
+            ruleSourceSemantics.Add(MobileAccessibility.RegisterButton(action.Root,
+                $"rule-source/{sourceIndex}", () => action.Label.text, () => action.IsAvailable,
+                () => false, () => false, action.TryActivate));
         }
         ruleSourceList.style.display = ruleSourceList.childCount > 0
             ? DisplayStyle.Flex
@@ -2507,9 +2831,12 @@ public sealed class GachaViewController : MonoBehaviour
     private void ApplyActionAvailability()
     {
         bool available = !destroyed && !navigationRequested && pageState != GachaPageState.Opening;
+        bool overviewOpen = pageState == GachaPageState.RevealOverview;
         bool immersive = pageState == GachaPageState.Prepared ||
                          pageState == GachaPageState.Opening ||
-                         pageState == GachaPageState.Revealing;
+                         pageState == GachaPageState.Revealing || overviewOpen ||
+                         (pageState == GachaPageState.Selection && homePackDetail);
+        body?.EnableInClassList("is-reveal-overview", overviewOpen);
         mobilePageShell?.BottomNavigationSlot.EnableInClassList("is-hidden", immersive);
         if (!navigationRequested)
             primaryNavigation?.SetEnabled(available);
@@ -2522,11 +2849,13 @@ public sealed class GachaViewController : MonoBehaviour
             available && pageState == GachaPageState.Selection && selectedProduct != null);
         prepareTenAction?.SetEnabled(
             available && pageState == GachaPageState.Selection && selectedProduct != null);
+        detailPokedexAction?.SetEnabled(available && pageState == GachaPageState.Selection && homePackDetail);
         tearAction?.SetEnabled(available && pageState == GachaPageState.Prepared && !packAnimating);
         packCarousel?.SetInteractionEnabled(
             available && pageState == GachaPageState.Prepared && !packAnimating);
         revealAction?.SetEnabled(available && pageState == GachaPageState.Revealing && !revealAnimating);
         revealAllAction?.SetEnabled(available && pageState == GachaPageState.Revealing && !revealAnimating);
+        revealOverviewResultsAction?.SetEnabled(available && overviewOpen);
         backToProductsAction?.SetEnabled(
             available && (pageState == GachaPageState.Prepared ||
                           pageState == GachaPageState.CommittedFailure ||
@@ -2590,8 +2919,12 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void DisposeRuleSourceActions()
     {
+        ClearSemantics(ruleSourceSemantics);
         foreach (MobileActionControl action in ruleSourceActions)
+        {
+            MobileTypography.Unbind(action.Root, MobileTypographyProfiles.Gacha);
             action.Dispose();
+        }
         ruleSourceActions.Clear();
     }
 

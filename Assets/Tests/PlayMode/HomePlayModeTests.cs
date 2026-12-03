@@ -608,6 +608,125 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator HomePackDetail_KeepsLongRulesScrollableAndOpeningActionsReachable()
+        {
+            var preferences = new MemoryPreferences();
+            var rules = new DetailRules();
+            ApplicationServices.Configure(new CatalogSession(new FixedCatalog(catalog)),
+                new LanguageSelectionService(preferences, new[] { "en", "zh", "ja" }),
+                images: new MissingArtwork(), productRules: rules, experienceSettings: new ExperienceSettingsService(preferences));
+            var font = new TestFontScaleSource();
+            font.Set(2f);
+            using (MobileTypography.OverrideSourceForTests(font))
+            {
+                try
+                {
+                    const string requested = "home-product-second";
+                    yield return RouteFromHome("OpenProduct", "003_GachaScene", requested, false);
+                    Component controller = Controller("GachaViewController");
+                    yield return WaitUntilReady(controller);
+                    UIDocument document = controller.GetComponent<UIDocument>();
+                    VisualElement host = document.rootVisualElement.Q("gacha-opening");
+                    var viewport = new VisualElement();
+                    viewport.style.width = 720f;
+                    viewport.style.height = 840f;
+                    document.rootVisualElement.Add(viewport);
+                    viewport.Add(host);
+                    var shell = Field<MobilePageShell>(controller, "mobilePageShell");
+                    var binding = (UiToolkitSafeAreaBinding)typeof(MobilePageShell)
+                        .GetField("safeAreaBinding", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(shell);
+                    binding.Suspend();
+                    shell.SafeArea.AddToClassList("mobile-layout--compact");
+                    shell.SafeArea.style.paddingLeft = 48f;
+                    shell.SafeArea.style.paddingRight = 12f;
+                    shell.SafeArea.style.paddingTop = 60f;
+                    shell.SafeArea.style.paddingBottom = 84f;
+                    ScrollView scroll = host.Q<ScrollView>("selected-product-scroll");
+                    VisualElement examples = host.Q("gacha-detail-examples-list");
+                    Label source = host.Q("rule-source-list").Q<Label>();
+                    Label notice = host.Q<Label>("rule-notice");
+                    VisualElement one = host.Q("prepare-pack-button");
+                    VisualElement ten = host.Q("prepare-ten-button");
+                    Assert.That(examples.Children().Select(card => card.userData),
+                        Is.EqualTo(new object[] { "home-printing-001" }), "A catalog printing excluded by the active draw rule is not advertised.");
+                    Assert.That(examples.Q<Label>().text, Is.EqualTo("Test card 001"), "Missing artwork keeps the real printing's name.");
+                    Assert.That(host.Q<ListView>("product-list").ClassListContains("is-hidden"), Is.True);
+                    var captions = new Dictionary<string, string>
+                        { ["en"] = "Pack details", ["zh"] = "卡包详情", ["ja"] = "パック詳細" };
+                    foreach (var caption in captions)
+                    {
+                        ApplicationServices.Languages.SelectUiLanguage(caption.Key);
+                        Locale locale = LocalizationSettings.AvailableLocales.Locales.Single(
+                            item => item.Identifier.Code == caption.Key);
+                        LocalizationSettings.SelectedLocale = locale;
+                        yield return LocalizationSettings.StringDatabase.GetTableAsync(CardUiText.TableName, locale);
+                        yield return null;
+                        yield return null;
+                        Assert.That(host.Q<Label>("gacha-title").text, Is.EqualTo(caption.Value));
+                        Assert.That(notice.text, Is.EqualTo(DetailRules.Descriptions[caption.Key]));
+                        Assert.That(ApplicationServices.Languages.ContentLanguage.ResolvedLanguageId, Is.EqualTo("en"));
+                        source = host.Q("rule-source-list").Q<Label>();
+                        Assert.That(source.resolvedStyle.height, Is.GreaterThan(source.resolvedStyle.fontSize * 1.5f));
+                        Assert.That(scroll.verticalScroller.highValue, Is.GreaterThan(0));
+                        Vector2 originalOne = one.worldBound.center;
+                        scroll.ScrollTo(source);
+                        yield return null;
+                        yield return null;
+                        Assert.That(scroll.contentViewport.worldBound.Overlaps(source.worldBound), Is.True);
+                        Assert.That(one.worldBound.center, Is.EqualTo(originalOne));
+                        Assert.That(one.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                        Assert.That(ten.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                        Assert.That(shell.SafeArea.worldBound.Contains(ten.worldBound.center), Is.True);
+                    }
+                    MobileAccessibility.Refresh();
+                    var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                        .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                    Assert.That(session.Model.Nodes.Any(node => node.Id == "gacha/rule-source/1" && node.CanActivate), Is.True);
+                    Assert.That(session.Model.Nodes.Any(node => node.Id == "gacha/detail-card/home-printing-001" && !node.CanActivate), Is.True);
+                    Assert.That(Field<MobileActionControl>(controller, "prepareTenAction").TryActivate(), Is.True);
+                    Assert.That(Read<bool>(controller, "IsConfirmationVisible"), Is.True);
+                    Assert.That(Field<MobileConfirmationPresenter>(controller, "confirmationPresenter").TryCancel(), Is.True);
+                    Assert.That(inventory.CommitCalls, Is.Zero);
+                    string destination = null;
+                    TypeOf("GachaViewController").GetProperty("SceneLoaderOverride").SetValue(null,
+                        new Action<string>(scene => destination = scene));
+                    Assert.That(Field<MobileActionControl>(controller, "menuAction").TryActivate(), Is.True);
+                    Assert.That(destination, Is.EqualTo("002_MainMenuScene"));
+                    Assert.That(HomeSceneRequest.TryConsumeProductReturn(out string returnedProduct, out bool fromPrepare), Is.True);
+                    Assert.That(returnedProduct, Is.EqualTo(requested));
+                    Assert.That(fromPrepare, Is.False);
+                }
+                finally
+                {
+                    Component controller = Object.FindFirstObjectByType(TypeOf("GachaViewController")) as Component;
+                    if (controller != null)
+                        Object.DestroyImmediate(controller.gameObject);
+                }
+            }
+        }
+
+        private sealed class DetailRules : IProductRuleProvider
+        {
+            internal static readonly Dictionary<string, string> Descriptions = new Dictionary<string, string>
+            {
+                ["en"] = "The example uses source-informed slot weights. The installed product edition determines which printings can appear.",
+                ["zh"] = "此模拟按来源整理卡位权重。实际可能抽到的印刷版本取决于已安装的卡包版本。此说明用于检验大字体自动换行。",
+                ["ja"] = "資料をもとにカード枠の重みを設定しています。実際に出現する印刷版はインストール済みのパックによって異なります。"
+            };
+
+            public ProductRuleProfile GetProfile(UniversalCatalog catalog, string productId, string languageId = null)
+            {
+                var pool = new WeightedPool("detail-fixture-pool", new[] { new WeightedPoolEntry("home-printing-001", 1) });
+                var rule = new ProductDrawRules(productId, new[] { pool }, new[] { new SlotRule("detail-fixture-slot", pool.Id) });
+                var evidence = new ProductRuleEvidence(
+                    string.Concat(Enumerable.Repeat("Long reference title describing the actual printing limits. ", 4)),
+                    "https://example.test/pack-detail", new DateTime(2026, 12, 1));
+                return new ProductRuleProfile("detail-fixture", rule, ProductRuleTrust.SourceInformedSimulation,
+                    ProductRuleConfidence.Corroborated, "fixture", null, new[] { evidence }, Descriptions);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HomeMissingProductRequest_DoesNotFallBackToFirstInstalledPack()
         {
             yield return RouteFromHome("OpenProduct", "003_GachaScene", "removed-home-product", true);

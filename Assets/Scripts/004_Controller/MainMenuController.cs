@@ -18,12 +18,15 @@ public class MainMenuController : MonoBehaviour
     private CardTextureCache textureCache;
     private Coroutine contentLoad;
     private bool refreshingContent;
+    private string returnProductId;
+    private bool returnFromPrepare;
 
     public MobileHomePresenter HomePresenter => homePresenter;
 
     private void Start()
     {
         HomeSceneRequest.Clear();
+        HomeSceneRequest.TryConsumeProductReturn(out returnProductId, out returnFromPrepare);
         if (!ApplicationServices.IsConfigured)
             GameApplicationBootstrap.EnsureConfigured();
         HideLegacyCanvas();
@@ -154,7 +157,12 @@ public class MainMenuController : MonoBehaviour
             homePresenter.BindContent(HomeShowcaseData.FromCatalog(
                 result.Catalog,
                 Inventory.Instance.Data.Cards,
-                languages.ContentLanguage.ResolvedLanguageId), textureCache);
+                languages.ContentLanguage.ResolvedLanguageId), textureCache, returnProductId);
+            if (returnProductId != null && homePresenter.ContentState == HomeContentState.Ready)
+            {
+                homePresenter.RestoreProductActionFocus(returnFromPrepare);
+                returnProductId = null;
+            }
         }
         catch (Exception exception)
         {

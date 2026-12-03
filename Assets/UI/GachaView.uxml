@@ -22,37 +22,55 @@
                 <ui:Label class="gacha-button__label" />
             </ui:VisualElement>
 
-            <ui:ScrollView name="gacha-selection-page" class="gacha-page gacha-selection" mode="Vertical">
+            <ui:VisualElement name="gacha-selection-page" class="gacha-page gacha-selection">
                 <ui:ListView name="product-list" class="gacha-product-list" virtualization-method="DynamicHeight" />
-                <ui:ScrollView name="selected-product-scroll" class="gacha-selected-product-scroll" mode="Vertical">
-                    <ui:VisualElement class="gacha-selected-product">
-                        <ui:VisualElement name="selected-art-slot" class="gacha-selected-product__art" />
-                        <ui:VisualElement class="gacha-selected-product__body">
-                            <ui:Label name="selected-product-name" class="gacha-selected-product__name" />
-                            <ui:Label name="selected-product-metadata" class="gacha-selected-product__metadata" />
-                            <ui:Label name="rule-badge" class="gacha-rule-badge" />
-                            <ui:Label name="rule-notice" class="gacha-rule-notice" />
-                            <ui:Label name="rule-evidence-summary" class="gacha-rule-evidence" />
-                            <ui:VisualElement name="rule-source-list" class="gacha-source-list is-hidden" />
-                            <ui:Label name="odds-heading" class="gacha-odds-heading" />
-                            <ui:VisualElement name="odds-list" class="gacha-odds-list" />
-                            <ui:VisualElement class="gacha-batch-actions">
-                                <ui:VisualElement name="prepare-pack-button" class="gacha-button gacha-button--primary">
-                                    <ui:Label class="gacha-button__label" />
-                                </ui:VisualElement>
-                                <ui:VisualElement name="prepare-ten-button" class="gacha-button">
-                                    <ui:Label class="gacha-button__label" />
-                                </ui:VisualElement>
+                <ui:VisualElement name="gacha-product-detail" class="gacha-product-detail">
+                    <ui:ScrollView name="selected-product-scroll" class="gacha-selected-product-scroll" mode="Vertical">
+                        <ui:VisualElement class="gacha-selected-product">
+                            <ui:VisualElement class="gacha-selected-product__hero">
+                                <ui:VisualElement class="gacha-detail-hero__aura" picking-mode="Ignore" />
+                                <ui:VisualElement name="selected-art-slot" class="gacha-selected-product__art" />
                             </ui:VisualElement>
-                            <ui:Label name="opening-statistics" class="gacha-opening-statistics" />
-                            <ui:VisualElement name="opening-history" class="gacha-opening-history" />
-                            <ui:VisualElement name="product-opening-history-button" class="gacha-button gacha-button--quiet">
-                                <ui:Label class="gacha-button__label" />
+                            <ui:VisualElement class="gacha-selected-product__body">
+                                <ui:Label name="selected-product-name" class="gacha-selected-product__name" />
+                                <ui:Label name="selected-product-metadata" class="gacha-selected-product__metadata" />
+                                <ui:Label name="rule-badge" class="gacha-rule-badge" />
+                                <ui:VisualElement name="gacha-detail-examples" class="gacha-detail-section is-hidden">
+                                    <ui:Label name="gacha-detail-examples-title" class="gacha-detail-section__title" />
+                                    <ui:VisualElement name="gacha-detail-pokedex" class="gacha-button gacha-button--quiet">
+                                        <ui:Label class="gacha-button__label" />
+                                    </ui:VisualElement>
+                                    <ui:VisualElement name="gacha-detail-examples-list" class="gacha-detail-examples__list" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="gacha-detail-rule" class="gacha-detail-rule">
+                                    <ui:Label name="gacha-detail-rule-title" class="gacha-detail-section__title is-hidden" />
+                                    <ui:Label name="rule-notice" class="gacha-rule-notice" />
+                                    <ui:Label name="rule-evidence-summary" class="gacha-rule-evidence" />
+                                    <ui:VisualElement name="rule-source-list" class="gacha-source-list is-hidden" />
+                                    <ui:Label name="odds-heading" class="gacha-odds-heading" />
+                                    <ui:VisualElement name="odds-list" class="gacha-odds-list" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="gacha-scrolling-actions">
+                                    <ui:VisualElement name="gacha-batch-actions" class="gacha-batch-actions">
+                                        <ui:VisualElement name="prepare-pack-button" class="gacha-button gacha-button--primary">
+                                            <ui:Label class="gacha-button__label" />
+                                        </ui:VisualElement>
+                                        <ui:VisualElement name="prepare-ten-button" class="gacha-button">
+                                            <ui:Label class="gacha-button__label" />
+                                        </ui:VisualElement>
+                                    </ui:VisualElement>
+                                </ui:VisualElement>
+                                <ui:Label name="opening-statistics" class="gacha-opening-statistics" />
+                                <ui:VisualElement name="opening-history" class="gacha-opening-history" />
+                                <ui:VisualElement name="product-opening-history-button" class="gacha-button gacha-button--quiet">
+                                    <ui:Label class="gacha-button__label" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
                         </ui:VisualElement>
-                    </ui:VisualElement>
-                </ui:ScrollView>
-            </ui:ScrollView>
+                    </ui:ScrollView>
+                    <ui:VisualElement name="gacha-detail-footer" class="gacha-detail-footer is-hidden" />
+                </ui:VisualElement>
+            </ui:VisualElement>
 
             <ui:VisualElement name="gacha-opening-page" class="gacha-page is-hidden">
                 <ui:VisualElement name="back-to-products-button" class="gacha-button gacha-button--quiet">
@@ -93,6 +111,18 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:ScrollView>
+
+                <ui:VisualElement name="reveal-overview" class="gacha-stage gacha-reveal-overview is-hidden">
+                    <ui:ScrollView name="reveal-overview-scroll" class="gacha-reveal-overview__scroll" mode="Vertical">
+                        <ui:Label name="reveal-overview-metadata" class="gacha-stage__hint gacha-reveal-overview__metadata" />
+                        <ui:VisualElement name="reveal-overview-grid" class="gacha-reveal-overview__grid" />
+                        <ui:Label name="reveal-overview-product" class="gacha-stage__hint gacha-reveal-overview__product" />
+                        <ui:Label name="reveal-overview-saved" class="gacha-stage__hint gacha-reveal-overview__saved" />
+                    </ui:ScrollView>
+                    <ui:VisualElement name="reveal-overview-results" class="gacha-button gacha-button--primary gacha-reveal-overview__results">
+                        <ui:Label class="gacha-button__label" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
 
                 <ui:VisualElement name="summary-stage" class="gacha-stage gacha-summary is-hidden">
                     <ui:Label name="summary-title" class="gacha-stage__title" />

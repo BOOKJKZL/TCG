@@ -1723,6 +1723,22 @@ MonoBehaviour:
     m_Key: settings.cloud.failure.retry
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445957
+    m_Key: gacha.reveal.overview_title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445958
+    m_Key: gacha.detail.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445959
+    m_Key: gacha.detail.examples
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445960
+    m_Key: gacha.detail.rules
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
