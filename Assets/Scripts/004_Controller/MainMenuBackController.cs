@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 public sealed class MainMenuBackController : MonoBehaviour
 {
@@ -40,6 +41,7 @@ public sealed class MainMenuBackController : MonoBehaviour
     private bool downloadStatusError;
     private bool identityStatusError;
     private bool cloudStatusError;
+    private bool cloudSyncSucceeded;
     private bool diagnosticsStatusError;
     private bool navigationRequested;
     private bool navigationFailed;
@@ -87,6 +89,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             ExportDiagnostics = ExportDiagnostics,
             ClearDiagnostics = RequestClearDiagnostics,
             ConnectIdentity = ConnectIdentity,
+            ReturnToGame = () => Navigate(SettingsReturnNavigation.PeekOrDefault()),
             KeepLocal = () => RequestCloudChoice(InventoryConflictChoice.KeepLocal),
             UseCloud = () => RequestCloudChoice(InventoryConflictChoice.UseCloud),
             SafeMerge = () => RequestCloudChoice(InventoryConflictChoice.SafeMerge),
@@ -684,6 +687,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             return;
         }
         int generation = BeginBusy(presenter.IdentityAction);
+        cloudSyncSucceeded = false;
         identityStatusKey = "settings.identity.status.connecting";
         identityStatusError = false;
         RefreshAll();
@@ -712,7 +716,9 @@ public sealed class MainMenuBackController : MonoBehaviour
         switch (result?.Outcome ?? MobileSettingsIdentityOutcome.Failed)
         {
             case MobileSettingsIdentityOutcome.Linked:
-                identityStatusKey = "settings.identity.status.linked";
+                identityStatusKey = null;
+                cloudStatusError = false;
+                cloudSyncSucceeded = true;
                 identityStatusError = false;
                 UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
                 break;
@@ -738,6 +744,9 @@ public sealed class MainMenuBackController : MonoBehaviour
                 break;
         }
         RefreshAll();
+        if (result?.Outcome == MobileSettingsIdentityOutcome.Linked ||
+            result?.Outcome == MobileSettingsIdentityOutcome.CloudPending)
+            presenter.FocusConnectedHeading();
     }
 
     private void RequestCloudChoice(InventoryConflictChoice choice)
@@ -764,6 +773,7 @@ public sealed class MainMenuBackController : MonoBehaviour
         int generation = BeginBusy(CloudAction(choice));
         cloudStatusKey = "settings.cloud.status.resolving";
         cloudStatusError = false;
+        cloudSyncSucceeded = false;
         RefreshAll();
         if (operationOverridesForTests?.ResolveCloud == null)
         {
@@ -817,6 +827,14 @@ public sealed class MainMenuBackController : MonoBehaviour
         {
             cloudStatusKey = "settings.cloud.status.resolved_safe";
             cloudStatusError = false;
+            cloudSyncSucceeded = true;
+            if (identityStatusKey == "settings.identity.status.conflict")
+                identityStatusKey = null;
+            IContentImageSource images = ApplicationServices.Images;
+            PrintingDefinition[] printings = GetOwnedSyncArtwork(images);
+            presenter.ShowCloudResult(images, printings);
+            if (GetIdentityStatus().State == MobileSettingsIdentityState.Connected)
+                presenter.ShowConnectedArtwork(images, printings);
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
         }
         else
@@ -948,41 +966,66 @@ public sealed class MainMenuBackController : MonoBehaviour
     private void RefreshIdentity()
     {
         MobileSettingsIdentityStatusData status = GetIdentityStatus();
-        string text;
-        bool error = identityStatusError;
-        if (!string.IsNullOrWhiteSpace(identityStatusKey))
-            text = CardUiText.Get(identityStatusKey);
-        else
+        string stateText = status.State switch
         {
-            switch (status.State)
-            {
-                case MobileSettingsIdentityState.Connected:
-                    text = CardUiText.Format("settings.identity.status.connected", status.RedactedIdentity);
-                    break;
-                case MobileSettingsIdentityState.Available:
-                    text = CardUiText.Get("settings.identity.status.available");
-                    break;
-                case MobileSettingsIdentityState.Busy:
-                    text = CardUiText.Get("settings.identity.status.connecting");
-                    break;
-                default:
-                    text = CardUiText.Get("settings.identity.status.setup_required");
-                    break;
-            }
+            MobileSettingsIdentityState.Connected when !string.IsNullOrWhiteSpace(status.RedactedIdentity) =>
+                CardUiText.Format("settings.identity.status.connected", status.RedactedIdentity),
+            MobileSettingsIdentityState.Connected => CardUiText.Get("settings.hub.connected"),
+            MobileSettingsIdentityState.Available => CardUiText.Get("settings.identity.status.available"),
+            MobileSettingsIdentityState.Busy => CardUiText.Get("settings.identity.status.connecting"),
+            _ => CardUiText.Get("settings.identity.status.setup_required")
+        };
+        if (presenter.SetIdentitySummaryState(status.State))
+        {
+            IContentImageSource images = ApplicationServices.Images;
+            presenter.ShowConnectedArtwork(images, GetOwnedSyncArtwork(images));
         }
-        presenter.SetIdentitySummaryState(status.State);
-        presenter.SetStatus(presenter.IdentityStatus, text, error);
+        presenter.SetStatus(presenter.IdentityStatus, stateText, false);
+        string feedback = CardUiText.Get(identityStatusKey);
+        SetAccountStatus(presenter.IdentityFeedback, stateText == feedback ? null : feedback, identityStatusError);
     }
 
     private void RefreshConflict()
     {
         MobileSettingsCloudStateData state = GetCloudState();
         presenter.SetCloudVisible(state.HasPending);
+        string status = null;
+        if (!state.HasPending)
+        {
+            if (cloudStatusError)
+                status = CardUiText.Get(cloudStatusKey);
+            else if (cloudSyncSucceeded)
+                status = CardUiText.Get("settings.cloud.result.heading");
+        }
+        SetAccountStatus(presenter.AccountSyncStatus, status, cloudStatusError);
         if (!state.HasPending)
             return;
         presenter.CloudLocalSummary.text = FormatCloudSummary(state.Local);
         presenter.CloudRemoteSummary.text = FormatCloudSummary(state.Cloud);
-        presenter.SetStatus(presenter.CloudStatus, CardUiText.Get(cloudStatusKey), cloudStatusError);
+        if (cloudStatusError || cloudStatusKey == "settings.cloud.status.resolving")
+            SetAccountStatus(presenter.CloudStatus, CardUiText.Get(cloudStatusKey), cloudStatusError);
+        else
+            SetAccountStatus(presenter.CloudStatus, null, false);
+    }
+
+    private void SetAccountStatus(Label label, string text, bool error)
+    {
+        presenter.SetStatus(label, text, error);
+        label.EnableInClassList("is-hidden", string.IsNullOrEmpty(text));
+    }
+
+    private static PrintingDefinition[] GetOwnedSyncArtwork(IContentImageSource images)
+    {
+        var catalog = ApplicationServices.Catalog?.Catalog;
+        var holdings = Inventory.Instance?.Data?.Cards;
+        if (images == null || catalog == null || holdings == null)
+            return Array.Empty<PrintingDefinition>();
+        return holdings.Where(pair => pair.Value > 0)
+            .Select(pair => catalog.Printings.TryGetValue(pair.Key, out var printing) ? printing : null)
+            .Where(printing => printing != null && !string.IsNullOrWhiteSpace(printing.ImageRelativePath))
+            .OrderBy(printing => printing.Id, StringComparer.Ordinal)
+            .GroupBy(printing => printing.ItemId, StringComparer.Ordinal)
+            .Select(group => group.First()).Take(3).ToArray();
     }
 
     private void RefreshAvailability()

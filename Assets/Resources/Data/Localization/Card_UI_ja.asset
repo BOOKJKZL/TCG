@@ -985,7 +985,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428369
-    m_Localized: "PLAYER ID \u3092\u8A2D\u5B9A\u3057\u307E\u3057\u305F\u3002\u4E0A\u306E\u30BB\u30FC\u30D6\u9078\u629E\u3092\u5B8C\u4E86\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    m_Localized: "PLAYER ID \u3092\u8A2D\u5B9A\u3057\u307E\u3057\u305F\u3002\u4FDD\u5B58\u3059\u308B\u9032\u884C\u72B6\u6CC1\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002"
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428370
@@ -1704,6 +1704,30 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 174172389306445943
     m_Localized: "後で再試行"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445944
+    m_Localized: "同期完了"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445945
+    m_Localized: "コレクションを同期しました"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445946
+    m_Localized: "選んだセーブデータを利用できます。引き続きカードを集められます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445947
+    m_Localized: "完了"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445948
+    m_Localized: "アカウントでコレクションを管理"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445949
+    m_Localized: "ゲームに戻る"
     m_Metadata:
       m_Items: []
   references:

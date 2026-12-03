@@ -1688,6 +1688,30 @@ MonoBehaviour:
     m_Localized: "稍后重试"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445944
+    m_Localized: "同步完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445945
+    m_Localized: "收藏已同步"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445946
+    m_Localized: "所选存档已就绪，可以继续收藏卡牌。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445947
+    m_Localized: "完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445948
+    m_Localized: "用账号恢复收藏"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445949
+    m_Localized: "返回游戏"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

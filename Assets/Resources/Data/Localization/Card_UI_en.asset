@@ -897,7 +897,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428352
-    m_Localized: "{0}\n{1} printings / {2} cards \xB7 {3} packs \xB7 {4} batches"
+    m_Localized: "{0}\nPrintings: {1} \xB7 Cards: {2} \xB7 Packs: {3} \xB7 Batches: {4}"
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428353
@@ -968,7 +968,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428369
-    m_Localized: PLAYER ID is ready. Complete the save choice above.
+    m_Localized: PLAYER ID is ready. Choose which progress to keep.
     m_Metadata:
       m_Items: []
   - m_Id: 168879247036428370
@@ -1695,6 +1695,30 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 174172389306445943
     m_Localized: "Try later"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445944
+    m_Localized: "Sync complete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445945
+    m_Localized: "Collection synced"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445946
+    m_Localized: "Your selected save is ready. You can keep collecting."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445947
+    m_Localized: "Done"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445948
+    m_Localized: "Your collection goes with you"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445949
+    m_Localized: "Return to game"
     m_Metadata:
       m_Items: []
   references:

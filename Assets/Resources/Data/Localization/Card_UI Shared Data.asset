@@ -1671,6 +1671,30 @@ MonoBehaviour:
     m_Key: content.failure.later
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445944
+    m_Key: settings.cloud.result.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445945
+    m_Key: settings.cloud.result.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445946
+    m_Key: settings.cloud.result.body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445947
+    m_Key: settings.cloud.result.done
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445948
+    m_Key: settings.identity.connected.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445949
+    m_Key: settings.identity.connected.return
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -214,6 +214,7 @@ namespace Gacha.Presentation
         public Action ConfirmImport { get; set; }
         public Action CloseRecoveryFlow { get; set; }
         public Action ConnectIdentity { get; set; }
+        public Action ReturnToGame { get; set; }
         public Action KeepLocal { get; set; }
         public Action UseCloud { get; set; }
         public Action SafeMerge { get; set; }
@@ -242,6 +243,15 @@ namespace Gacha.Presentation
         private readonly Label supportGroup;
         private readonly SettingsSection[] sections;
         private readonly SettingsSection accountSection;
+        private readonly VisualElement accountCard;
+        private readonly VisualElement accountArtwork;
+        private readonly VisualElement cloudResult;
+        private readonly VisualElement cloudArtwork;
+        private readonly VisualElement[] cloudArtworkSlots;
+        private readonly CollectionArtwork accountCardImages = new CollectionArtwork();
+        private readonly CollectionArtwork cloudCardImages = new CollectionArtwork();
+        private bool cloudPending;
+        private bool cloudResultVisible;
         private readonly VisualElement recoveryTools;
         private readonly VisualElement recoveryFlow;
         private readonly VisualElement recoveryArtwork;
@@ -313,6 +323,16 @@ namespace Gacha.Presentation
             typography = MobileTypography.Bind(Shell.Root, MobileTypographyProfiles.Settings);
 
             hub = RequiredElement("settings-hub");
+            accountCard = RequiredElement("settings-account-card");
+            accountArtwork = RequiredElement("settings-account-artwork");
+            cloudResult = RequiredElement("settings-cloud-result");
+            cloudArtwork = RequiredElement("settings-cloud-artwork");
+            cloudArtworkSlots = new[]
+            {
+                RequiredElement("settings-cloud-card-center"),
+                RequiredElement("settings-cloud-card-left"),
+                RequiredElement("settings-cloud-card-right")
+            };
             recoveryTools = RequiredElement("settings-recovery-tools");
             recoveryFlow = RequiredElement("settings-recovery-flow");
             recoveryArtwork = RequiredElement("settings-recovery-artwork");
@@ -378,6 +398,10 @@ namespace Gacha.Presentation
             DiagnosticsDoneAction = Add("settings-diagnostics-done-slot", "settings-diagnostics-done-action",
                 () => TryCloseDiagnosticsResult(), MobileActionTone.Primary);
             IdentityAction = Add("settings-connect-slot", "settings-connect-action", callbacks.ConnectIdentity);
+            AccountReturnAction = Add("settings-account-return-slot", "settings-account-return-action",
+                callbacks.ReturnToGame ?? requestBack, MobileActionTone.Primary);
+            CloudDoneAction = Add("settings-cloud-done-slot", "settings-cloud-done-action",
+                () => TryCloseCloudResult(), MobileActionTone.Primary);
             KeepLocalAction = Add("settings-cloud-local-slot", "settings-cloud-local-action", callbacks.KeepLocal);
             UseCloudAction = Add(
                 "settings-cloud-remote-slot",
@@ -391,7 +415,7 @@ namespace Gacha.Presentation
                 SpeedAction, WifiOnlyAction, ExportAction, ImportAction, ConfirmImportAction,
                 RetryImportAction, RecoveryFlowBackAction,
                 ExportDiagnosticsAction, ClearDiagnosticsAction, DiagnosticsDoneAction,
-                IdentityAction, KeepLocalAction, UseCloudAction, MergeAction
+                IdentityAction, AccountReturnAction, CloudDoneAction, KeepLocalAction, UseCloudAction, MergeAction
             };
 
             PrimaryNavigation = new MobilePrimaryNavigation(
@@ -436,6 +460,10 @@ namespace Gacha.Presentation
             AccountTitle = RequiredLabel("settings-account-title");
             AccountDescription = RequiredLabel("settings-account-description");
             IdentityStatus = RequiredLabel("settings-identity-status");
+            IdentityFeedback = RequiredLabel("settings-identity-feedback");
+            AccountSyncStatus = RequiredLabel("settings-account-sync-status");
+            CloudResultHeading = RequiredLabel("settings-cloud-result-heading");
+            CloudResultBody = RequiredLabel("settings-cloud-result-body");
             CloudCard = RequiredElement("settings-cloud-card");
             CloudTitle = RequiredLabel("settings-cloud-title");
             CloudDescription = RequiredLabel("settings-cloud-description");
@@ -515,6 +543,14 @@ namespace Gacha.Presentation
         public Label AccountTitle { get; }
         public Label AccountDescription { get; }
         public Label IdentityStatus { get; }
+        public Label IdentityFeedback { get; }
+        public Label AccountSyncStatus { get; }
+        public MobileActionControl AccountReturnAction { get; }
+        public Label CloudResultHeading { get; }
+        public Label CloudResultBody { get; }
+        public MobileActionControl CloudDoneAction { get; }
+        public bool CloudResultActive => activeSection == accountSection && cloudResultVisible;
+        private bool AccountShowcase => identityState == MobileSettingsIdentityState.Connected && !cloudPending;
         public VisualElement CloudCard { get; }
         public Label CloudTitle { get; }
         public Label CloudDescription { get; }
@@ -586,7 +622,11 @@ namespace Gacha.Presentation
             DiagnosticsDoneAction.SetLabel(CardUiText.Get("settings.diagnostics.result.done"));
             ExportDiagnosticsAction.SetLabel(CardUiText.Get("settings.diagnostics.action.export"));
             ClearDiagnosticsAction.SetLabel(CardUiText.Get("settings.diagnostics.action.clear"));
-            AccountTitle.text = CardUiText.Get("settings.account.title");
+            RefreshAccountTitle();
+            AccountReturnAction.SetLabel(CardUiText.Get("settings.identity.connected.return"));
+            CloudResultHeading.text = CardUiText.Get("settings.cloud.result.heading");
+            CloudResultBody.text = CardUiText.Get("settings.cloud.result.body");
+            CloudDoneAction.SetLabel(CardUiText.Get("settings.cloud.result.done"));
             AccountDescription.text = CardUiText.Get("settings.account.description");
             IdentityAction.SetLabel(CardUiText.Get("settings.identity.action.connect"));
             CloudTitle.text = CardUiText.Get("settings.cloud.title");
@@ -802,19 +842,28 @@ namespace Gacha.Presentation
                 UpdateFlowHeight(recoveryFlow, change.newRect.height);
             else if (DiagnosticsResultActive)
                 UpdateDiagnosticsFlowLayout(change.newRect);
+            else if (CloudResultActive)
+                UpdateResultArtworkLayout(cloudResult, cloudArtwork, change.newRect);
+            else if (activeSection == accountSection && AccountShowcase)
+                UpdateAccountLayout(change.newRect);
         }
 
         private void UpdateDiagnosticsFlowLayout(Rect viewport)
         {
-            UpdateFlowHeight(diagnosticsResult, viewport.height);
+            UpdateResultArtworkLayout(diagnosticsResult, diagnosticsArtwork, viewport);
+        }
+
+        private void UpdateResultArtworkLayout(VisualElement flow, VisualElement artwork, Rect viewport)
+        {
+            UpdateFlowHeight(flow, viewport.height);
             if (!(viewport.width > 0f) || !(viewport.height > 0f))
                 return;
             const float artworkHeightPerWidth = 0.60f;
             float widthAvailable = Mathf.Min(viewport.width * 0.92f, 840f);
             float widthFromHeight = viewport.height * 0.34f / artworkHeightPerWidth;
             float artworkWidth = Mathf.Min(widthAvailable, widthFromHeight);
-            diagnosticsArtwork.style.width = artworkWidth;
-            diagnosticsArtwork.style.height = artworkWidth * artworkHeightPerWidth;
+            artwork.style.width = artworkWidth;
+            artwork.style.height = artworkWidth * artworkHeightPerWidth;
         }
 
         private void UpdateFlowHeight(VisualElement flow, float height)
@@ -860,21 +909,109 @@ namespace Gacha.Presentation
             SaveProtectionStatus.EnableInClassList("is-warning", protectionActive);
         }
 
-        public void SetIdentitySummaryState(MobileSettingsIdentityState state)
+        public bool SetIdentitySummaryState(MobileSettingsIdentityState state)
         {
+            bool wasConnected = identityState == MobileSettingsIdentityState.Connected;
+            bool connected = state == MobileSettingsIdentityState.Connected;
             identityState = state;
-            accountSection.Summary.text = AccountSummary();
+            if (wasConnected && !connected)
+                accountCardImages.Dispose();
+            RefreshAccountLayout();
+            return connected && !wasConnected;
         }
 
         public void SetCloudVisible(bool visible)
         {
-            CloudCard.EnableInClassList("is-hidden", !visible);
+            cloudPending = visible;
+            RefreshAccountLayout();
+        }
+
+        public void ShowConnectedArtwork(IContentImageSource source, IReadOnlyList<PrintingDefinition> printings)
+        {
+            accountCardImages.Show(source, printings, new[] { accountArtwork });
+        }
+
+        public void FocusConnectedHeading()
+        {
+            AccountTitle.schedule.Execute(() =>
+            {
+                if (!disposed && activeSection == accountSection && AccountShowcase && !CloudResultActive)
+                    MobileAccessibility.RequestFocus("settings/account/title");
+            }).StartingIn(32);
+        }
+
+        public void ShowCloudResult(IContentImageSource source, IReadOnlyList<PrintingDefinition> printings)
+        {
+            if (disposed || activeSection != accountSection || cloudResultVisible)
+                return;
+            cloudResultVisible = true;
+            cloudCardImages.Show(source, printings, cloudArtworkSlots);
+            RefreshAccountLayout();
+            RefreshPageTitle();
+            Scroll.scrollOffset = Vector2.zero;
+            CloudResultHeading.schedule.Execute(() =>
+            {
+                if (!disposed && CloudResultActive)
+                    MobileAccessibility.RequestFocus("settings/cloud/result-heading");
+            }).StartingIn(32);
+        }
+
+        private bool TryCloseCloudResult()
+        {
+            if (!CloudResultActive)
+                return false;
+            cloudResultVisible = false;
+            cloudCardImages.Dispose();
+            RefreshAccountLayout();
+            RefreshPageTitle();
+            Scroll.scrollOffset = Vector2.zero;
+            AccountTitle.schedule.Execute(() =>
+            {
+                if (!disposed && activeSection == accountSection && !CloudResultActive)
+                    MobileAccessibility.RequestFocus("settings/account/title");
+            }).StartingIn(32);
+            return true;
+        }
+
+        private void RefreshAccountLayout()
+        {
+            accountCard.EnableInClassList("is-hidden", cloudResultVisible);
+            CloudCard.EnableInClassList("is-hidden", !cloudPending || cloudResultVisible);
+            cloudResult.parent.EnableInClassList("is-hidden", !cloudResultVisible);
+            accountCard.EnableInClassList("is-connected", AccountShowcase);
+            accountArtwork.EnableInClassList("is-hidden", !AccountShowcase);
+            IdentityAction.Root.parent.EnableInClassList("is-hidden",
+                identityState == MobileSettingsIdentityState.Connected && !cloudPending);
+            AccountReturnAction.Root.parent.EnableInClassList("is-hidden", !AccountShowcase);
             accountSection.Summary.text = AccountSummary();
+            RefreshAccountTitle();
+            if (CloudResultActive)
+                UpdateResultArtworkLayout(cloudResult, cloudArtwork, Scroll.contentViewport.layout);
+            else if (AccountShowcase)
+                UpdateAccountLayout(Scroll.contentViewport.layout);
+            else
+                accountCard.style.minHeight = StyleKeyword.Null;
+        }
+
+        private void RefreshAccountTitle()
+        {
+            AccountTitle.text = CardUiText.Get(AccountShowcase
+                ? "settings.identity.connected.heading" : "settings.account.title");
+        }
+
+        private void UpdateAccountLayout(Rect viewport)
+        {
+            UpdateFlowHeight(accountCard, viewport.height);
+            if (!(viewport.width > 0f) || !(viewport.height > 0f))
+                return;
+            float height = Mathf.Min(viewport.width * 0.68f, viewport.height * 0.36f, 380f);
+            accountArtwork.style.height = height;
+            accountArtwork.style.width = height * 0.76f;
         }
 
         private string AccountSummary()
         {
-            if (!CloudCard.ClassListContains("is-hidden"))
+            if (cloudPending)
                 return CardUiText.Get("settings.cloud.title");
             if (identityState == MobileSettingsIdentityState.Busy)
                 return CardUiText.Get("settings.identity.status.connecting");
@@ -938,6 +1075,8 @@ namespace Gacha.Presentation
             ExportDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
             ClearDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
             DiagnosticsDoneAction.SetEnabled(enabled);
+            CloudDoneAction.SetEnabled(enabled);
+            AccountReturnAction.SetEnabled(enabled);
             IdentityAction.SetEnabled(enabled && identityAvailable);
             KeepLocalAction.SetEnabled(enabled && conflictAvailable);
             UseCloudAction.SetEnabled(enabled && conflictAvailable);
@@ -958,6 +1097,8 @@ namespace Gacha.Presentation
             Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnFlowViewportChanged);
             ClearRestoredArtwork();
             ClearDiagnosticsArtwork();
+            accountCardImages.Dispose();
+            cloudCardImages.Dispose();
             accessibility?.Dispose();
             typography?.Dispose();
             VisualElement documentRoot = Document != null ? Document.rootVisualElement : null;
@@ -978,7 +1119,7 @@ namespace Gacha.Presentation
 
         public bool TryCloseSection()
         {
-            if (TryCloseDiagnosticsResult())
+            if (TryCloseDiagnosticsResult() || TryCloseCloudResult())
                 return true;
             if (activeSection == null)
                 return false;
@@ -1047,6 +1188,8 @@ namespace Gacha.Presentation
                 TopBar.SetText(CardUiText.Get("settings.title"), CardUiText.Get("settings.subtitle"));
             else if (DiagnosticsResultActive)
                 TopBar.SetText(CardUiText.Get("settings.diagnostics.result.title"), null);
+            else if (CloudResultActive)
+                TopBar.SetText(CardUiText.Get("settings.cloud.result.title"), null);
             else
                 TopBar.SetText(CardUiText.Get(RecoveryFlowActive ? RecoveryPageKey() : activeSection.TitleKey), null);
         }
@@ -1073,6 +1216,40 @@ namespace Gacha.Presentation
         private VisualElement RequiredElement(string name) =>
             Scroll.Q<VisualElement>(name) ?? throw new InvalidOperationException(
                 "The mobile settings view is missing element '" + name + "'.");
+
+        private sealed class CollectionArtwork : IDisposable
+        {
+            private readonly List<AsyncCardImageView> views = new List<AsyncCardImageView>(3);
+            private CardTextureCache cache;
+
+            public void Show(
+                IContentImageSource source, IReadOnlyList<PrintingDefinition> printings, VisualElement[] slots)
+            {
+                Dispose();
+                if (source == null || printings.Count == 0)
+                    return;
+                cache = new CardTextureCache(source, slots.Length);
+                for (int index = 0; index < Math.Min(printings.Count, slots.Length); index++)
+                {
+                    var view = new AsyncCardImageView(cache, decorative: true);
+                    views.Add(view);
+                    slots[index].Add(view.Element);
+                    view.Bind(printings[index]);
+                }
+            }
+
+            public void Dispose()
+            {
+                foreach (AsyncCardImageView view in views)
+                {
+                    view.Dispose();
+                    view.Element.RemoveFromHierarchy();
+                }
+                views.Clear();
+                cache?.Dispose();
+                cache = null;
+            }
+        }
 
         private static string SettingValue(string labelKey, string valueKeyOrText, bool localizeValue = true)
         {

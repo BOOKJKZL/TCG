@@ -174,7 +174,13 @@ namespace Gacha.Presentation
             binding.Text("account/title", page.AccountTitle, true);
             binding.Text("account/description", page.AccountDescription);
             binding.Text("account/status", page.IdentityStatus);
+            binding.Text("account/feedback", page.IdentityFeedback);
+            binding.Text("account/sync-status", page.AccountSyncStatus);
             binding.Action("account/connect", page.IdentityAction);
+            binding.Action("account/return", page.AccountReturnAction);
+            binding.Text("cloud/result-heading", page.CloudResultHeading, true);
+            binding.Text("cloud/result-body", page.CloudResultBody);
+            binding.Action("cloud/result-done", page.CloudDoneAction);
             binding.Text("cloud/title", page.CloudTitle, true);
             binding.Text("cloud/description", page.CloudDescription);
             binding.Text("cloud/local-title", page.CloudLocalTitle, true);

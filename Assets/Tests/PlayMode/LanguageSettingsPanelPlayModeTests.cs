@@ -256,6 +256,9 @@ namespace Gacha.Tests.PlayMode
                 ConnectIdentity = () =>
                 {
                     identityCalls++;
+                    if (identityResult.Outcome == MobileSettingsIdentityOutcome.Linked ||
+                        identityResult.Outcome == MobileSettingsIdentityOutcome.CloudPending)
+                        identityState = MobileSettingsIdentityState.Connected;
                     return Task.FromResult(identityResult);
                 },
                 CloudState = () => cloudState,
@@ -441,6 +444,22 @@ namespace Gacha.Tests.PlayMode
                     yield return ScrollToAndTap(page, page.IdentityAction);
                     yield return null;
                     AssertPlayerTextDoesNotContain(page, secret);
+                    if (identityState == MobileSettingsIdentityState.Connected)
+                    {
+                        Assert.That(page.IdentityStatus.text, Does.Contain("p***@example.com"));
+                        if (outcome == MobileSettingsIdentityOutcome.CloudPending)
+                        {
+                            Assert.That(page.IdentityFeedback.text,
+                                Is.EqualTo(CardUiText.Get("settings.identity.status.cloud_pending_safe")));
+                            Assert.That(page.IdentityFeedback.ClassListContains("is-error"), Is.True);
+                            Assert.That(page.AccountSyncStatus.ClassListContains("is-hidden"), Is.True);
+                        }
+                        else
+                        {
+                            Assert.That(page.AccountSyncStatus.text,
+                                Is.EqualTo(CardUiText.Get("settings.cloud.result.heading")));
+                        }
+                    }
                 }
                 operations.ConnectIdentity = () =>
                 {
@@ -454,6 +473,7 @@ namespace Gacha.Tests.PlayMode
                 AssertPlayerTextDoesNotContain(page, secret);
                 Assert.That(identityCalls, Is.EqualTo(Enum.GetValues(typeof(MobileSettingsIdentityOutcome)).Length + 1));
 
+                identityState = MobileSettingsIdentityState.Connected;
                 foreach (MobileSettingsCloudChoice choice in Enum.GetValues(typeof(MobileSettingsCloudChoice)))
                 {
                     cloudState = PendingCloudState();
@@ -465,6 +485,8 @@ namespace Gacha.Tests.PlayMode
                     yield return null;
                     Assert.That(page.CloudCard.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), choice.ToString());
                     Assert.That(action.Root.worldBound.height, Is.GreaterThan(1f), choice.ToString());
+                    if (cloudCalls == 0)
+                        Assert.That(page.CloudStatus.ClassListContains("is-hidden"), Is.True);
                     SendKeyboardActivate(action.Root);
                     yield return null;
                     Assert.That(page.Confirmation.IsVisible, Is.True, choice.ToString());
@@ -474,6 +496,20 @@ namespace Gacha.Tests.PlayMode
                     Tap(confirm);
                     Tap(confirm);
                     yield return null;
+                    Assert.That(page.CloudResultActive, Is.True, "A cleared conflict must still show completion.");
+                    InvokePrivate(controller, "RefreshAll");
+                    yield return null;
+                    Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.cloud.result.title")));
+                    Assert.That(page.CloudResultHeading.text, Is.EqualTo(CardUiText.Get("settings.cloud.result.heading")));
+                    Assert.That(page.CloudCard.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                    if (choice == MobileSettingsCloudChoice.KeepLocal)
+                        Assert.That(controller.GetType().GetMethod("TryHandleBack")?.Invoke(controller, null), Is.True);
+                    else
+                        yield return ScrollToAndTap(page, page.CloudDoneAction);
+                    Assert.That(page.CloudResultActive, Is.False);
+                    Assert.That(page.IdentityStatus.text, Does.Contain("p***@example.com"));
+                    Assert.That(page.AccountSyncStatus.text,
+                        Is.EqualTo(CardUiText.Get("settings.cloud.result.heading")));
                 }
                 Assert.That(cloudCalls, Is.EqualTo(3), "Each cloud choice must resolve exactly once.");
 
@@ -488,6 +524,8 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(page.Confirmation.IsVisible, Is.True);
                 SendKeyboardActivate(page.Confirmation.Confirm.Root);
                 yield return null;
+                Assert.That(page.CloudResultActive, Is.False);
+                Assert.That(page.IdentityStatus.text, Does.Contain("p***@example.com"));
                 Assert.That(page.CloudStatus.text, Is.EqualTo(CardUiText.Get("settings.cloud.status.failed_safe")));
                 AssertPlayerTextDoesNotContain(page, secret);
 
@@ -612,6 +650,7 @@ namespace Gacha.Tests.PlayMode
                     yield return visualCapture.Capture("settings", "japanese-settings-top", page.Shell.Root);
 
                 yield return OpenSettingsSection(page, "account");
+                page.Shell.SafeArea.RemoveFromClassList("mobile-layout--compact");
                 page.Scroll.ScrollTo(page.MergeAction.Root);
                 yield return null;
                 yield return null;
@@ -619,6 +658,24 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(page.MergeAction.Root.resolvedStyle.height,
                     Is.GreaterThanOrEqualTo(MobileUiTokens.MinimumTouchTarget - 0.5f));
                 Assert.That(page.CloudDescription.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
+                AssertCloudChoicesStacked(page);
+
+                page.Shell.SafeArea.AddToClassList("mobile-layout--compact");
+                viewport.style.width = 420f;
+                viewport.style.height = 800f;
+                fontScale.Set(2f);
+                yield return null;
+                yield return null;
+                AssertCloudChoicesStacked(page);
+                page.Scroll.ScrollTo(page.MergeAction.Root);
+                yield return null;
+                yield return null;
+                Assert.That(page.Scroll.contentViewport.worldBound.Contains(page.MergeAction.Root.worldBound.center), Is.True);
+                Assert.That(page.Scroll.scrollOffset.x, Is.EqualTo(0f).Within(0.5f));
+                viewport.style.width = 720f;
+                viewport.style.height = 1600f;
+                fontScale.Set(1f);
+                yield return null;
 
                 yield return OpenSettingsSection(page, "diagnostics");
                 page.Scroll.ScrollTo(page.ClearDiagnosticsAction.Root);
@@ -885,6 +942,19 @@ namespace Gacha.Tests.PlayMode
             outer.yMin + style.paddingTop,
             outer.width - style.paddingLeft - style.paddingRight,
             outer.height - style.paddingTop - style.paddingBottom);
+
+        private static void AssertCloudChoicesStacked(MobileSettingsPresenter page)
+        {
+            Rect card = page.CloudCard.worldBound;
+            Rect local = page.KeepLocalAction.Root.worldBound;
+            Rect cloud = page.UseCloudAction.Root.worldBound;
+            Rect merge = page.MergeAction.Root.worldBound;
+            AssertContained(card, local, "keep local");
+            AssertContained(card, cloud, "use cloud");
+            AssertContained(card, merge, "safe merge");
+            Assert.That(cloud.yMin, Is.GreaterThanOrEqualTo(local.yMax - 0.5f));
+            Assert.That(merge.yMin, Is.GreaterThanOrEqualTo(cloud.yMax - 0.5f));
+        }
 
         private static void AssertContained(Rect outer, Rect inner, string label)
         {

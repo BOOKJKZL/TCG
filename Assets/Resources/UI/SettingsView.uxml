@@ -109,11 +109,15 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="settings-account-section" class="is-hidden">
-            <ui:VisualElement name="settings-account-card" class="settings-card mobile-card">
+            <ui:VisualElement name="settings-account-card" class="settings-card settings-account-card mobile-card">
+                <ui:VisualElement name="settings-account-artwork" class="settings-account__artwork is-hidden" picking-mode="Ignore" />
                 <ui:Label name="settings-account-title" class="settings-card__title" />
                 <ui:Label name="settings-account-description" class="settings-card__description" />
                 <ui:Label name="settings-identity-status" class="settings-card__summary" />
+                <ui:Label name="settings-identity-feedback" class="settings-card__status is-hidden" />
+                <ui:Label name="settings-account-sync-status" class="settings-card__status is-hidden" />
                 <ui:VisualElement name="settings-connect-slot" class="settings-wide-action-slot" />
+                <ui:VisualElement name="settings-account-return-slot" class="settings-wide-action-slot settings-account__return is-hidden" />
             </ui:VisualElement>
 
             <ui:VisualElement name="settings-cloud-card" class="settings-card settings-cloud-card mobile-card is-hidden">
@@ -130,12 +134,29 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:Label name="settings-cloud-notice" class="settings-card__description" />
-                <ui:VisualElement class="settings-action-grid">
+                <ui:VisualElement class="settings-cloud-actions">
                     <ui:VisualElement name="settings-cloud-local-slot" class="settings-action-slot" />
                     <ui:VisualElement name="settings-cloud-remote-slot" class="settings-action-slot" />
                     <ui:VisualElement name="settings-cloud-merge-slot" class="settings-action-slot" />
                 </ui:VisualElement>
                 <ui:Label name="settings-cloud-status" class="settings-card__status" />
+            </ui:VisualElement>
+            <ui:VisualElement class="settings-card mobile-card settings-cloud-result-card is-hidden">
+                <ui:VisualElement name="settings-cloud-result" class="settings-diagnostics-result">
+                    <ui:VisualElement class="settings-diagnostics-result__content">
+                        <ui:VisualElement class="settings-diagnostics-result__message">
+                            <ui:Label text="&#x2713;" class="settings-diagnostics-result__check" picking-mode="Ignore" />
+                            <ui:Label name="settings-cloud-result-heading" class="settings-card__title" />
+                            <ui:Label name="settings-cloud-result-body" class="settings-card__description" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="settings-cloud-artwork" class="settings-diagnostics-artwork" picking-mode="Ignore">
+                            <ui:VisualElement name="settings-cloud-card-left" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--left" picking-mode="Ignore" />
+                            <ui:VisualElement name="settings-cloud-card-right" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--right" picking-mode="Ignore" />
+                            <ui:VisualElement name="settings-cloud-card-center" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--center" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="settings-cloud-done-slot" class="settings-wide-action-slot settings-diagnostics-result__actions" />
+                </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:ScrollView>
