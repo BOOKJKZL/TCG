@@ -29,6 +29,27 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            <ui:ScrollView name="collection-empty-album" class="browser-page collection-empty-album is-hidden" mode="Vertical">
+                <ui:VisualElement class="collection-empty-album__content">
+                    <ui:VisualElement class="collection-empty-album__art" picking-mode="Ignore">
+                        <ui:VisualElement class="collection-empty-album__card collection-empty-album__card--left" picking-mode="Ignore" />
+                        <ui:VisualElement class="collection-empty-album__card collection-empty-album__card--right" picking-mode="Ignore" />
+                        <ui:VisualElement class="collection-empty-album__card collection-empty-album__card--center" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:Label name="collection-empty-album-title" class="collection-empty-album__title" />
+                    <ui:Label name="collection-empty-album-body" class="collection-empty-album__description" />
+                    <ui:VisualElement name="collection-empty-album-packs" class="collection-action collection-action--primary">
+                        <ui:Label class="collection-action__label" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="collection-empty-album-browse" class="collection-action collection-action--quiet">
+                        <ui:Label class="collection-action__label" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="collection-empty-album-pokedex" class="collection-action collection-empty-album__pokedex">
+                        <ui:Label class="collection-action__label" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:ScrollView>
+
             <ui:VisualElement name="set-page" class="browser-page">
                 <ui:ListView name="set-list" class="browser-list collection-set-list" virtualization-method="DynamicHeight" />
             </ui:VisualElement>
@@ -62,7 +83,17 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:Label name="filter-empty" class="collection-filter__empty is-hidden" />
+                <ui:VisualElement name="filter-empty-panel" class="collection-filter-empty is-hidden">
+                    <ui:Label name="filter-empty-context" class="collection-filter-empty__context is-hidden" enable-rich-text="false" />
+                    <ui:Label name="filter-empty" class="collection-filter__empty" />
+                    <ui:Label name="filter-empty-body" class="collection-filter-empty__body" />
+                    <ui:VisualElement name="empty-clear-filters-button" class="collection-action collection-action--primary">
+                        <ui:Label class="collection-action__label" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="empty-adjust-filters-button" class="collection-action collection-action--quiet">
+                        <ui:Label class="collection-action__label" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
                 <ui:ListView name="card-list" class="browser-list collection-card-grid" virtualization-method="DynamicHeight" />
             </ui:ScrollView>
 

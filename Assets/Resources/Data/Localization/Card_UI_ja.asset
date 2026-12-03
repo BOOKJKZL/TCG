@@ -1774,6 +1774,30 @@ MonoBehaviour:
     m_Localized: "このパックについて"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445961
+    m_Localized: "コレクションはそのまま保存されています。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445962
+    m_Localized: "条件をクリア"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445963
+    m_Localized: "まだ集めたカードがありません"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445964
+    m_Localized: "パックを開けて最初のカードを集めましょう。セットのカードも見ることができます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445965
+    m_Localized: "パックを選ぶ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445966
+    m_Localized: "インストール済みのセットを見る"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

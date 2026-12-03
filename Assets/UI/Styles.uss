@@ -1733,17 +1733,50 @@
     color: var(--ui-text);
 }
 
-.collection-filter__empty {
-    flex-grow: 1;
-    align-items: center;
-    justify-content: center;
-    padding: 28px;
-    border-radius: 16px;
+.collection-filter-empty {
+    flex-shrink: 0;
+    padding: 20px;
+    margin-top: 12px;
+    border-radius: 20px;
     background-color: var(--ui-raised);
-    color: var(--ui-text-secondary);
-    font-size: 19px;
+}
+
+.collection-filter__empty,
+.collection-filter-empty__body,
+.collection-filter-empty__context {
+    flex-shrink: 0;
     -unity-text-align: middle-center;
     white-space: normal;
+}
+
+.collection-filter__empty {
+    color: var(--ui-text);
+    font-size: 23px;
+    -unity-font-style: bold;
+}
+
+.collection-filter-empty__context {
+    margin-bottom: 12px;
+    font-size: 16px;
+    color: var(--ui-text-secondary);
+}
+
+.collection-filter-empty__body {
+    margin-top: 6px;
+    margin-bottom: 12px;
+    font-size: 17px;
+    color: var(--ui-text-secondary);
+}
+
+.collection-filter-empty .collection-action {
+    flex-shrink: 0;
+    min-height: 48px;
+    margin-top: 8px;
+}
+
+.collection-filter-empty .collection-action__label {
+    white-space: normal;
+    -unity-text-align: middle-center;
 }
 
 .set-row,

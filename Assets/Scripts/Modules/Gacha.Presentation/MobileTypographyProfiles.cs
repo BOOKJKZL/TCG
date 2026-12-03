@@ -93,11 +93,14 @@ namespace Gacha.Presentation
         public static readonly MobileTypographyProfile Collection = new MobileTypographyProfile("Collection",
             R("zero-content-panel__text", 20), R("player-error-panel__title", 23), R("player-error-panel__body", 18),
             R("collection-browser__status", 17), R("card-page__title", 34), R("card-page__count", 17),
-            R("collection-action__label", 17), R("collection-filter", 14), R("collection-filter__empty", 19),
+            R("collection-action__label", 17), R("collection-filter", 14), R("collection-filter__empty", 23),
+            R("collection-filter-empty__context", 16), R("collection-filter-empty__body", 17),
             R("browser-row__title", 23), R("browser-row__metadata", 17), R("card-tile__name", 19),
             R("card-tile__number", 14), R("card-tile__rarity", 14), R("card-tile__owned", 14),
             R("card-tile__new", 13), R("collection-detail__new", 13), R("collection-detail__name", 25),
-            R("collection-detail__metadata", 17), R("collection-detail__progress", 17));
+            R("collection-detail__metadata", 17), R("collection-detail__progress", 17),
+            R("collection-empty-album__title", 30, "Assets/UI/CollectionShowcase.uss"),
+            R("collection-empty-album__description", 17, "Assets/UI/CollectionShowcase.uss"));
 
         public static readonly MobileTypographyProfile Gacha = new MobileTypographyProfile("Gacha",
             R("player-error-panel__title", 23), R("player-error-panel__body", 18), R("gacha-opening__status", 16),

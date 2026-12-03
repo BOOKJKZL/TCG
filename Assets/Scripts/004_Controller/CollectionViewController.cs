@@ -101,10 +101,23 @@ public sealed class CollectionViewController : MonoBehaviour
     private Label detailMetadata;
     private Label detailProgress;
     private Label detailNewBadge;
+    private VisualElement filterEmptyPanel;
     private Label filterEmpty;
+    private Label filterEmptyContext;
+    private Label filterEmptyBody;
     private AsyncCardImageView detailImage;
     private VisualElement zeroContentPanel;
     private Label zeroContentText;
+    private ScrollView emptyAlbumPage;
+    private Label emptyAlbumTitle;
+    private Label emptyAlbumBody;
+    private MobileActionControl emptyAlbumPacks;
+    private MobileActionControl emptyAlbumBrowse;
+    private MobileActionControl emptyAlbumPokedex;
+    private bool showingEmptyAlbum;
+    private bool browsingEmptyAlbums;
+    private bool hasOpenableProduct;
+    private bool enteredViaHomeShortcut;
     private TextField searchField;
     private DropdownField rarityFilter;
     private DropdownField sortField;
@@ -144,6 +157,8 @@ public sealed class CollectionViewController : MonoBehaviour
     private MobileActionControl ownedOnlyAction;
     private MobileActionControl newOnlyAction;
     private MobileActionControl clearFiltersAction;
+    private MobileActionControl emptyClearFiltersAction;
+    private MobileActionControl emptyAdjustFiltersAction;
     private MobileActionControl openFiltersAction;
     private MobileActionControl closeFiltersAction;
     private MobileActionControl errorRetryAction;
@@ -250,11 +265,16 @@ public sealed class CollectionViewController : MonoBehaviour
         primaryNavigation = null;
         DisposeAction(ref menuAction);
         DisposeAction(ref manageContentAction);
+        DisposeAction(ref emptyAlbumPacks);
+        DisposeAction(ref emptyAlbumBrowse);
+        DisposeAction(ref emptyAlbumPokedex);
         DisposeAction(ref backToSetsAction);
         DisposeAction(ref closeDetailsAction);
         DisposeAction(ref ownedOnlyAction);
         DisposeAction(ref newOnlyAction);
         DisposeAction(ref clearFiltersAction);
+        DisposeAction(ref emptyClearFiltersAction);
+        DisposeAction(ref emptyAdjustFiltersAction);
         DisposeAction(ref openFiltersAction);
         DisposeAction(ref closeFiltersAction);
         DisposeAction(ref errorRetryAction);
@@ -282,6 +302,8 @@ public sealed class CollectionViewController : MonoBehaviour
         homePrintingUnavailable = false;
         currentSet = set;
         cardPageTitle.text = DisplayName(set);
+        showingEmptyAlbum = false;
+        SetVisible(emptyAlbumPage, false);
         SetVisible(setPage, false);
         SetVisible(cardPage, true);
         if (cardPageScroll != null) cardPageScroll.scrollOffset = Vector2.zero;
@@ -348,6 +370,12 @@ public sealed class CollectionViewController : MonoBehaviour
             return true;
         else if (currentSet != null)
             ShowSets();
+        else if (browsingEmptyAlbums)
+        {
+            browsingEmptyAlbums = false;
+            ShowSets();
+            emptyAlbumPage.schedule.Execute(() => MobileAccessibility.RequestFocus("collection/empty-album-title"));
+        }
         else
             NavigatePrimary(MobileDestination.Home);
         UIFeedbackService.Play(FeedbackCue.Back);
@@ -521,7 +549,7 @@ public sealed class CollectionViewController : MonoBehaviour
         RefreshLocalizedChrome();
         ApplyActionAvailability();
         SetBrowserStatus(CardUiText.Get("common.status.loading"), false);
-        HomeSceneRequest.TryConsumeCollection(out requestedHomePokedex, out requestedHomePrintingId);
+        enteredViaHomeShortcut = HomeSceneRequest.TryConsumeCollection(out requestedHomePokedex, out requestedHomePrintingId);
     }
 
     private bool LoadCatalog(bool forceReload)
@@ -529,6 +557,8 @@ public sealed class CollectionViewController : MonoBehaviour
         navigationFailed = false;
         IsReady = false;
         InitializationError = null;
+        showingEmptyAlbum = false;
+        SetVisible(emptyAlbumPage, false);
         errorPresenter.Hide();
         detailSheet?.HideImmediately();
         filterSheet?.HideImmediately();
@@ -633,13 +663,19 @@ public sealed class CollectionViewController : MonoBehaviour
         browserStatus = Required<Label>("browser-status");
         zeroContentPanel = Required<VisualElement>("collection-zero-content");
         zeroContentText = Required<Label>("collection-zero-content-text");
+        emptyAlbumPage = Required<ScrollView>("collection-empty-album");
+        emptyAlbumTitle = Required<Label>("collection-empty-album-title");
+        emptyAlbumBody = Required<Label>("collection-empty-album-body");
         cardPageTitle = Required<Label>("card-page-title");
         cardCount = Required<Label>("card-count");
         detailName = Required<Label>("detail-name");
         detailMetadata = Required<Label>("detail-metadata");
         detailProgress = Required<Label>("detail-progress");
         detailNewBadge = Required<Label>("detail-new-badge");
+        filterEmptyPanel = Required<VisualElement>("filter-empty-panel");
         filterEmpty = Required<Label>("filter-empty");
+        filterEmptyContext = Required<Label>("filter-empty-context");
+        filterEmptyBody = Required<Label>("filter-empty-body");
         searchField = Required<TextField>("card-search");
         rarityFilter = Required<DropdownField>("rarity-filter");
         sortField = Required<DropdownField>("card-sort");
@@ -703,6 +739,12 @@ public sealed class CollectionViewController : MonoBehaviour
         accessibility.Action("back", menuAction);
         accessibility.Text("empty", zeroContentText);
         accessibility.Action("manage-content", manageContentAction);
+        accessibility.Text("empty-album-title", emptyAlbumTitle, true);
+        accessibility.Text("empty-album-body", emptyAlbumBody);
+        accessibility.ScrollPosition("empty-album-position", emptyAlbumPage, () => emptyAlbumTitle.text);
+        accessibility.Action("empty-album-packs", emptyAlbumPacks);
+        accessibility.Action("empty-album-browse", emptyAlbumBrowse);
+        accessibility.Action("empty-album-pokedex", emptyAlbumPokedex);
         accessibility.Text("error-title", Required<Label>("collection-error-title"), true);
         accessibility.Text("error-body", Required<Label>("collection-error-body"));
         accessibility.Action("retry", errorRetryAction);
@@ -713,7 +755,11 @@ public sealed class CollectionViewController : MonoBehaviour
         accessibility.Text("card-count", cardCount);
         accessibility.Action("back-to-sets", backToSetsAction);
         accessibility.Action("open-filters", openFiltersAction);
-        accessibility.Text("no-matches", filterEmpty);
+        accessibility.Text("no-matches-context", filterEmptyContext);
+        accessibility.Text("no-matches", filterEmpty, true);
+        accessibility.Text("no-matches-body", filterEmptyBody);
+        accessibility.Action("no-matches-clear", emptyClearFiltersAction);
+        accessibility.Action("no-matches-adjust", emptyAdjustFiltersAction);
         accessibility.ListPosition("cards-position", cardList, () => cardPageTitle.text);
         accessibility.Navigation(primaryNavigation);
 
@@ -747,6 +793,11 @@ public sealed class CollectionViewController : MonoBehaviour
     {
         cardViewportRefresh = null;
         if (destroyed || currentSet == null || cardPageScroll?.panel == null || cardList == null) return;
+        if (cards.Count == 0)
+        {
+            revealCardViewport = false;
+            return;
+        }
         float viewportHeight = cardPageScroll.contentViewport.layout.height;
         if (float.IsNaN(viewportHeight) || viewportHeight <= 0f) return;
 
@@ -782,6 +833,12 @@ public sealed class CollectionViewController : MonoBehaviour
         manageContentAction = new MobileActionControl(
             Required<VisualElement>("collection-manage-content-button"),
             OpenContentManagement);
+        emptyAlbumPacks = new MobileActionControl(
+            Required<VisualElement>("collection-empty-album-packs"), () => NavigatePrimary(MobileDestination.Gacha));
+        emptyAlbumBrowse = new MobileActionControl(
+            Required<VisualElement>("collection-empty-album-browse"), BrowseEmptyAlbums);
+        emptyAlbumPokedex = new MobileActionControl(
+            Required<VisualElement>("collection-empty-album-pokedex"), () => NavigatePrimary(MobileDestination.Pokedex));
         errorRetryAction = new MobileActionControl(
             Required<VisualElement>("collection-error-retry"),
             () => RetryInitialization());
@@ -808,8 +865,9 @@ public sealed class CollectionViewController : MonoBehaviour
         }, MobileActionTone.Quiet);
         detailSheet.Actions.Add(closeDetailsAction.Root);
         openFiltersAction = new MobileActionControl(
-            Required<VisualElement>("open-filters-button"),
-            () => filterSheet.Show(CardUiText.Get("collection.filters.title")));
+            Required<VisualElement>("open-filters-button"), OpenFilters);
+        emptyAdjustFiltersAction = new MobileActionControl(
+            Required<VisualElement>("empty-adjust-filters-button"), OpenFilters);
         closeFiltersAction = new MobileActionControl(
             "close-filters-button",
             string.Empty,
@@ -835,12 +893,9 @@ public sealed class CollectionViewController : MonoBehaviour
             ApplyFilters(true);
         });
         clearFiltersAction = new MobileActionControl(
-            Required<VisualElement>("clear-filters-button"),
-            () =>
-        {
-            UIFeedbackService.Play(FeedbackCue.Back);
-            ResetFilters(true);
-        });
+            Required<VisualElement>("clear-filters-button"), ClearFilters);
+        emptyClearFiltersAction = new MobileActionControl(
+            Required<VisualElement>("empty-clear-filters-button"), ClearFilters);
         searchField.RegisterValueChangedCallback(evt =>
         {
             if (updatingFilterControls)
@@ -888,6 +943,8 @@ public sealed class CollectionViewController : MonoBehaviour
             cardsBySet[set.Id] = setCards;
         }
 
+        hasOpenableProduct = catalog.Products.Values.Any(product => product.EligiblePrintingIds.Any(id =>
+            string.Equals(catalog.Printings[id].Identity.LanguageId, languageId, StringComparison.OrdinalIgnoreCase)));
         setList.itemsSource = sets;
         setList.Rebuild();
         SetVisible(zeroContentPanel, sets.Count == 0);
@@ -1144,8 +1201,11 @@ public sealed class CollectionViewController : MonoBehaviour
                 cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
             }
         }
-        else
-            SetBrowserStatus(FormatCollectionSummary(), false);
+        else if (IsReady && !navigationRequested && !navigationFailed && !homePrintingUnavailable)
+        {
+            UpdateSetLanding();
+            ApplyActionAvailability();
+        }
     }
 
     public void SetOwnedOnlyFilter(bool value)
@@ -1208,15 +1268,46 @@ public sealed class CollectionViewController : MonoBehaviour
                 index + 1 < cards.Count ? cards[index + 1] : null));
         }
         cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
-        filterEmpty.text = CardUiText.Get("collection.filter.empty");
-        SetVisible(filterEmpty, cards.Count == 0);
+        bool noMatches = cards.Count == 0;
+        bool enteringNoMatches = noMatches && filterEmptyPanel.ClassListContains("is-hidden");
+        SetVisible(filterEmptyPanel, noMatches);
+        SetVisible(cardList, !noMatches);
+        if (noMatches)
+        {
+            RefreshEmptyFilterText();
+            if (enteringNoMatches && cardPageScroll != null)
+                cardPageScroll.scrollOffset = Vector2.zero;
+        }
         cardList.itemsSource = cardGridLines;
         cardList.Rebuild();
-        QueueCardViewportRefresh(true);
+        QueueCardViewportRefresh(!noMatches);
         if (hideDetails)
             HideDetails(false);
         if (animate)
             AnimateFilterResults();
+    }
+
+    private void OpenFilters() => filterSheet.Show(CardUiText.Get("collection.filters.title"));
+
+    private void ClearFilters()
+    {
+        UIFeedbackService.Play(FeedbackCue.Back);
+        ResetFilters(true);
+    }
+
+    private void RefreshEmptyFilterText()
+    {
+        filterEmpty.text = CardUiText.Get("collection.filter.empty");
+        filterEmptyBody.text = CardUiText.Get("collection.filter.empty_preserved");
+        emptyClearFiltersAction.SetLabel(CardUiText.Get("collection.filter.clear_matches"));
+        emptyAdjustFiltersAction.SetLabel(CardUiText.Get("collection.filters.title"));
+        var context = new List<string>();
+        if (!string.IsNullOrWhiteSpace(searchQuery)) context.Add(searchQuery);
+        if (selectedRarityId != null) context.Add(rarityFilter.value);
+        if (ownedOnly) context.Add(ownedOnlyAction.Label.text);
+        if (newOnly) context.Add(newOnlyAction.Label.text);
+        filterEmptyContext.text = string.Join(" · ", context);
+        SetVisible(filterEmptyContext, context.Count > 0);
     }
 
     private void ResetFilters(bool apply)
@@ -1459,19 +1550,19 @@ public sealed class CollectionViewController : MonoBehaviour
         if (UIFeedbackService.ReduceMotion)
         {
             cardList.style.opacity = 1f;
-            filterEmpty.style.opacity = 1f;
+            filterEmptyPanel.style.opacity = 1f;
             return;
         }
 
         float startedAt = Time.realtimeSinceStartup;
         float duration = 0.16f / UIFeedbackService.AnimationSpeed;
         cardList.style.opacity = 0.55f;
-        filterEmpty.style.opacity = 0.55f;
+        filterEmptyPanel.style.opacity = 0.55f;
         filterAnimation = cardPage.schedule.Execute(() =>
         {
             float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.realtimeSinceStartup - startedAt) / duration));
             cardList.style.opacity = Mathf.Lerp(0.55f, 1f, progress);
-            filterEmpty.style.opacity = Mathf.Lerp(0.55f, 1f, progress);
+            filterEmptyPanel.style.opacity = Mathf.Lerp(0.55f, 1f, progress);
             if (progress < 1f)
                 return;
             filterAnimation?.Pause();
@@ -1485,12 +1576,30 @@ public sealed class CollectionViewController : MonoBehaviour
         currentSet = null;
         cards.Clear();
         cardGridLines.Clear();
-        SetVisible(setPage, sets.Count > 0);
         SetVisible(cardPage, false);
-        SetVisible(zeroContentPanel, sets.Count == 0);
         HideDetails(false);
-        SetBrowserStatus(FormatCollectionSummary(), false);
+        UpdateSetLanding();
         ApplyActionAvailability();
+    }
+
+    private void UpdateSetLanding()
+    {
+        bool wasShowing = showingEmptyAlbum;
+        showingEmptyAlbum = sets.Count > 0 && hasOpenableProduct && !enteredViaHomeShortcut && !browsingEmptyAlbums &&
+                            !catalog.Printings.Values.Any(printing => Progress(printing).IsOwned);
+        SetVisible(emptyAlbumPage, showingEmptyAlbum);
+        if (!wasShowing && showingEmptyAlbum)
+            emptyAlbumPage.scrollOffset = Vector2.zero;
+        SetVisible(setPage, sets.Count > 0 && !showingEmptyAlbum);
+        SetVisible(zeroContentPanel, sets.Count == 0);
+        SetBrowserStatus(showingEmptyAlbum ? string.Empty : FormatCollectionSummary(), false);
+    }
+
+    private void BrowseEmptyAlbums()
+    {
+        browsingEmptyAlbums = true;
+        ShowSets();
+        setPage.schedule.Execute(() => MobileAccessibility.RequestFocus("collection/title"));
     }
 
     private void HideDetails(bool clearSelection)
@@ -1534,6 +1643,11 @@ public sealed class CollectionViewController : MonoBehaviour
         manageContentAction.SetLabel(CardUiText.Get("common.action.manage_content"));
         errorPresenter?.RefreshLanguage();
         zeroContentText.text = CardUiText.Get("collection.status.no_content");
+        emptyAlbumTitle.text = CardUiText.Get("collection.album_empty.title");
+        emptyAlbumBody.text = CardUiText.Get("collection.album_empty.body");
+        emptyAlbumPacks.SetLabel(CardUiText.Get("collection.album_empty.choose"));
+        emptyAlbumBrowse.SetLabel(CardUiText.Get("collection.album_empty.browse"));
+        emptyAlbumPokedex.SetLabel(CardUiText.Get("home.nav.pokedex"));
         backToSetsAction.SetLabel(CardUiText.Get("collection.action.all_sets"));
         closeDetailsAction.SetLabel(CardUiText.Get("common.action.close"));
         openFiltersAction.SetLabel(CardUiText.Get("collection.action.filters"));
@@ -1548,7 +1662,7 @@ public sealed class CollectionViewController : MonoBehaviour
             detailNewBadge.text = CardUiText.Get("common.badge.new");
         }
         if (IsReady)
-            SetBrowserStatus(FormatCollectionSummary(), false);
+            SetBrowserStatus(showingEmptyAlbum ? string.Empty : FormatCollectionSummary(), false);
         RefreshFilterControls();
         if (currentSet != null)
         {
@@ -1585,7 +1699,7 @@ public sealed class CollectionViewController : MonoBehaviour
             });
             if (currentSet != null)
                 cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
-            filterEmpty.text = CardUiText.Get("collection.filter.empty");
+            RefreshEmptyFilterText();
         }
         if (navigationRequested)
             SetBrowserStatus(CardUiText.Get("common.navigation.loading"), false);
@@ -1753,6 +1867,10 @@ public sealed class CollectionViewController : MonoBehaviour
             body.pickingMode = available ? PickingMode.Position : PickingMode.Ignore;
         menuAction?.SetEnabled(available);
         manageContentAction?.SetEnabled(available);
+        bool emptyAlbumAvailable = available && IsReady && showingEmptyAlbum;
+        emptyAlbumPacks?.SetEnabled(emptyAlbumAvailable);
+        emptyAlbumBrowse?.SetEnabled(emptyAlbumAvailable);
+        emptyAlbumPokedex?.SetEnabled(emptyAlbumAvailable);
         errorRetryAction?.SetEnabled(available);
         errorManageAction?.SetEnabled(available);
         errorHomeAction?.SetEnabled(available);
@@ -1761,6 +1879,8 @@ public sealed class CollectionViewController : MonoBehaviour
         ownedOnlyAction?.SetEnabled(available && IsReady && currentSet != null);
         newOnlyAction?.SetEnabled(available && IsReady && currentSet != null);
         clearFiltersAction?.SetEnabled(available && IsReady && currentSet != null);
+        emptyClearFiltersAction?.SetEnabled(available && IsReady && currentSet != null);
+        emptyAdjustFiltersAction?.SetEnabled(available && IsReady && currentSet != null);
         openFiltersAction?.SetEnabled(available && IsReady && currentSet != null);
         closeFiltersAction?.SetEnabled(available);
         foreach (MobileActionControl action in detailLanguageActions)
@@ -1798,8 +1918,8 @@ public sealed class CollectionViewController : MonoBehaviour
         languageSwapAnimation = null;
         if (cardList != null)
             cardList.style.opacity = 1f;
-        if (filterEmpty != null)
-            filterEmpty.style.opacity = 1f;
+        if (filterEmptyPanel != null)
+            filterEmptyPanel.style.opacity = 1f;
         if (detailImage != null)
             detailImage.Element.style.opacity = 1f;
         if (detailLanguageSwitcher != null)

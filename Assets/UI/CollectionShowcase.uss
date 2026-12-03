@@ -75,3 +75,80 @@
 .collection-theme .collection-detail-sheet .mobile-sheet__panel {
     background-color: var(--home-canvas);
 }
+
+.collection-empty-album__content {
+    align-self: center;
+    width: 100%;
+    max-width: 640px;
+    padding: 14px 18px 24px;
+}
+
+.collection-empty-album__art {
+    align-self: center;
+    width: 280px;
+    max-width: 100%;
+    height: 205px;
+    margin-top: 8px;
+    margin-bottom: 22px;
+}
+
+.collection-empty-album__card {
+    position: absolute;
+    top: 22px;
+    width: 44%;
+    height: 162px;
+    border-width: 1px;
+    border-radius: 14px;
+    border-color: var(--home-empty-border);
+    background-color: var(--home-empty-front);
+}
+
+.collection-empty-album__card--left {
+    left: 7%;
+    rotate: -11deg;
+}
+
+.collection-empty-album__card--right {
+    right: 7%;
+    rotate: 11deg;
+}
+
+.collection-empty-album__card--center {
+    left: 28%;
+    top: 12px;
+    height: 178px;
+    background-color: var(--home-canvas);
+}
+
+.collection-empty-album__title {
+    margin-bottom: 8px;
+    color: var(--home-text);
+    font-size: 30px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.collection-empty-album__description {
+    margin-bottom: 24px;
+    color: var(--home-secondary);
+    font-size: 17px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.collection-empty-album .collection-action {
+    align-self: stretch;
+    margin: 0 0 12px;
+    border-radius: 28px;
+}
+
+.collection-empty-album .collection-empty-album__pokedex {
+    margin-bottom: 0;
+    border-color: transparent;
+    background-color: transparent;
+}
+
+.collection-empty-album__pokedex .collection-action__label {
+    color: var(--home-accent-ink);
+}

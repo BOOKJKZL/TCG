@@ -1765,6 +1765,30 @@ MonoBehaviour:
     m_Localized: "About this pack"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445961
+    m_Localized: "Your collection is unchanged."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445962
+    m_Localized: "Clear filters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445963
+    m_Localized: "No cards collected yet"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445964
+    m_Localized: "Open a pack to add the first card to these albums, or browse the cards already available."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445965
+    m_Localized: "Choose a pack"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445966
+    m_Localized: "Browse installed sets"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

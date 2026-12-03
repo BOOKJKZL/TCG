@@ -45,6 +45,7 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(manage.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 Assert.That(manage.worldBound.height, Is.GreaterThanOrEqualTo(48f));
                 Assert.That(root.Q<Label>("collection-zero-content-text").text, Is.Not.Empty);
+                Assert.That(root.Q("collection-empty-album").ClassListContains("is-hidden"), Is.True);
                 Assert.That(controller.gameObject.scene.GetRootGameObjects()
                     .SelectMany(sceneRoot => sceneRoot.GetComponentsInChildren<Canvas>(true))
                     .All(canvas => !canvas.gameObject.activeInHierarchy), Is.True);
@@ -62,6 +63,150 @@ namespace Gacha.Tests.PlayMode
                 catalogOverride.SetValue(null, null);
                 storeOverride.SetValue(null, null);
                 sceneOverride.SetValue(null, null);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator InstalledEmptyAlbum_UsesNormalRoutesAndPreservesDirectEntry()
+        {
+            Type type = FindControllerType();
+            PropertyInfo catalogOverride = StaticProperty(type, "CatalogOverride");
+            PropertyInfo storeOverride = StaticProperty(type, "CollectionProgressStoreOverride");
+            PropertyInfo sceneOverride = StaticProperty(type, "SceneLoaderOverride");
+            object oldCatalog = catalogOverride.GetValue(null);
+            object oldStore = storeOverride.GetValue(null);
+            object oldScene = sceneOverride.GetValue(null);
+            var fixture = HomePlayModeTests.FixtureCatalog();
+            GameDefinition game = fixture.Games.Values.Single();
+            PrintingDefinition sample = fixture.Printings.Values.First();
+            var alternate = new SetDefinition("second-album", game.Id,
+                new Dictionary<string, string> { ["en"] = "Another album" });
+            var secondCard = new PrintingDefinition("alternate-printing", sample.ItemId,
+                new PrintingIdentity(game.Id, alternate.Id, "001", "en", sample.Identity.VariantId),
+                sample.RarityId, new Dictionary<string, string> { ["en"] = "A card in another album" });
+            var installed = new UniversalCatalog(fixture.Languages.Values, fixture.Games.Values,
+                fixture.Sets.Values.Append(alternate), fixture.Items.Values, fixture.Rarities.Values,
+                fixture.Variants.Values, fixture.Printings.Values.Append(secondCard), fixture.Products.Values);
+            var progress = new MemoryCollectionProgressStore();
+            var routes = new List<string>();
+            catalogOverride.SetValue(null, installed);
+            storeOverride.SetValue(null, progress);
+            sceneOverride.SetValue(null, new Action<string>(routes.Add));
+            string savedLanguage = null;
+            var scale = new TestFontScaleSource();
+            scale.Set(2f);
+            using (MobileTypography.OverrideSourceForTests(scale))
+            {
+                try
+                {
+                    HomeSceneRequest.Clear();
+                    yield return SceneManager.LoadSceneAsync("004_CollectionScene", LoadSceneMode.Single);
+                    Component controller = FindController(type);
+                    yield return WaitUntilReady(controller);
+                    savedLanguage = ApplicationServices.Languages.UiLanguageId;
+                    VisualElement document = controller.GetComponent<UIDocument>().rootVisualElement;
+                    VisualElement host = document.Q("collection-browser");
+                    VisualElement page = host.Q("collection-page-shell");
+                    var viewport = new VisualElement();
+                    viewport.style.width = 720f;
+                    viewport.style.height = 840f;
+                    document.Add(viewport);
+                    viewport.Add(host);
+                    ((UiToolkitSafeAreaBinding)GetPrivateField(GetPrivateField(controller, "mobilePageShell"),
+                        "safeAreaBinding")).Suspend();
+                    VisualElement safe = page.Q("safe-area");
+                    safe.AddToClassList("mobile-layout--compact");
+                    safe.style.paddingLeft = 48f;
+                    safe.style.paddingRight = 12f;
+                    safe.style.paddingTop = 60f;
+                    safe.style.paddingBottom = 84f;
+                    ScrollView album = page.Q<ScrollView>("collection-empty-album");
+                    var titles = new Dictionary<string, string>
+                    {
+                        ["en"] = "No cards collected yet",
+                        ["zh"] = "没有收藏卡牌",
+                        ["ja"] = "まだ集めたカードがありません"
+                    };
+                    foreach (KeyValuePair<string, string> locale in titles)
+                    {
+                        ApplicationServices.Languages.SelectUiLanguage(locale.Key);
+                        float deadline = Time.realtimeSinceStartup + 4f;
+                        while (page.Q<Label>("collection-empty-album-title").text != locale.Value &&
+                               Time.realtimeSinceStartup < deadline)
+                            yield return null;
+                        Assert.That(page.Q<Label>("collection-empty-album-title").text, Is.EqualTo(locale.Value));
+                        yield return null;
+                        Assert.That(album.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                        Assert.That(page.Q("collection-zero-content").ClassListContains("is-hidden"), Is.True);
+                        foreach (string action in new[] { "packs", "browse", "pokedex" })
+                        {
+                            VisualElement control = album.Q("collection-empty-album-" + action);
+                            album.ScrollTo(control);
+                            yield return null;
+                            Assert.That(album.contentViewport.worldBound.Contains(control.worldBound.center), Is.True, action);
+                            Assert.That(control.worldBound.height, Is.GreaterThanOrEqualTo(48f), action);
+                        }
+                    }
+                    MobileAccessibility.Refresh();
+                    var accessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                        .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                    Assert.That(accessibility.Model.Nodes.Count(node =>
+                        node.Id.StartsWith("collection/empty-album-", StringComparison.Ordinal) && node.CanActivate),
+                        Is.GreaterThanOrEqualTo(3));
+                    SendTap(album.Q("collection-empty-album-pokedex"));
+                    yield return null;
+                    var dex = controller.GetComponent<PokemonPokedexController>();
+                    Assert.That(dex.IsOpen, Is.True);
+                    Invoke(controller, "TryHandleBack");
+                    yield return null;
+                    Assert.That(dex.IsOpen, Is.False);
+                    Assert.That(album.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                    album.ScrollTo(album.Q("collection-empty-album-browse"));
+                    yield return null;
+                    SendTap(album.Q("collection-empty-album-browse"));
+                    yield return null;
+                    ListView sets = page.Q<ListView>("set-list");
+                    Assert.That(sets.itemsSource.Count, Is.EqualTo(2));
+                    Assert.That(album.ClassListContains("is-hidden"), Is.True);
+                    Assert.That((bool)controller.GetType().GetMethod("OpenSet").Invoke(controller, new object[] { alternate.Id }), Is.True);
+                    Assert.That((int)GetProperty(controller, "CurrentCardCount"), Is.EqualTo(1));
+                    Assert.That((bool)controller.GetType().GetMethod("ShowPrintingDetails").Invoke(controller, new object[] { secondCard.Id }), Is.True);
+                    Invoke(controller, "TryHandleBack");
+                    Invoke(controller, "TryHandleBack");
+                    Assert.That(album.ClassListContains("is-hidden"), Is.True, "Returning from a card preserves the installed-sets list.");
+                    Invoke(controller, "TryHandleBack");
+                    yield return null;
+                    Assert.That(album.ClassListContains("is-hidden"), Is.False);
+                    progress.Set(sample.Id, 1, false);
+                    Invoke(controller, "RefreshCollectionProgress");
+                    Assert.That(album.ClassListContains("is-hidden"), Is.True, "Existing ownership keeps the standard set browser.");
+                    progress.Set(sample.Id, 0, false);
+                    Invoke(controller, "RefreshCollectionProgress");
+                    yield return null;
+                    album.ScrollTo(album.Q("collection-empty-album-packs"));
+                    yield return null;
+                    SendTap(album.Q("collection-empty-album-packs"));
+                    Assert.That(routes, Is.EqualTo(new[] { "003_GachaScene" }));
+
+                    HomeSceneRequest.RequestPrinting(secondCard.Id);
+                    yield return SceneManager.LoadSceneAsync("004_CollectionScene", LoadSceneMode.Single);
+                    controller = FindController(type);
+                    yield return WaitUntilReady(controller);
+                    document = controller.GetComponent<UIDocument>().rootVisualElement;
+                    Assert.That(document.Q("collection-empty-album").ClassListContains("is-hidden"), Is.True);
+                    Assert.That(document.Q<Label>("detail-name").text, Is.EqualTo(secondCard.GetDisplayName("en")));
+                    Assert.That(progress.GetProgress(secondCard.Id).OwnedCount, Is.Zero);
+                }
+                finally
+                {
+                    HomeSceneRequest.Clear();
+                    Component active = UnityEngine.Object.FindFirstObjectByType(type) as Component;
+                    if (active != null) UnityEngine.Object.DestroyImmediate(active.gameObject);
+                    if (savedLanguage != null) ApplicationServices.Languages.SelectUiLanguage(savedLanguage);
+                    catalogOverride.SetValue(null, oldCatalog);
+                    storeOverride.SetValue(null, oldStore);
+                    sceneOverride.SetValue(null, oldScene);
+                }
             }
         }
 
@@ -166,6 +311,11 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(pageRoot.Q<TextField>("card-search").label, Is.EqualTo("名前またはカード番号を検索"));
                 Assert.That(pageRoot.Q<DropdownField>("card-sort").label, Is.EqualTo("並び順"));
 
+                if (!pageRoot.Q("collection-empty-album").ClassListContains("is-hidden"))
+                {
+                    SendTap(pageRoot.Q("collection-empty-album-browse"));
+                    yield return null;
+                }
                 deadline = Time.realtimeSinceStartup + 3f;
                 while (setList.Q<VisualElement>(className: "set-row") == null && Time.realtimeSinceStartup < deadline)
                     yield return null;
@@ -405,6 +555,45 @@ namespace Gacha.Tests.PlayMode
                 SendTap(pageRoot.Q<VisualElement>("close-filters-button"));
                 yield return null;
                 Assert.That(filterSheet.IsVisible, Is.False);
+
+                SendTap(pageRoot.Q<VisualElement>("open-filters-button"));
+                const string noMatch = "no-card-matching-this-query-490321";
+                search.value = noMatch;
+                float filterDeadline = Time.realtimeSinceStartup + 3f;
+                while ((int)GetProperty(controller, "CurrentCardCount") != 0 && Time.realtimeSinceStartup < filterDeadline)
+                    yield return null;
+                Assert.That((int)GetProperty(controller, "CurrentCardCount"), Is.Zero);
+                SendTap(pageRoot.Q<VisualElement>("close-filters-button"));
+                yield return null;
+                yield return null;
+                VisualElement emptyPanel = pageRoot.Q<VisualElement>("filter-empty-panel");
+                Assert.That(emptyPanel.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(cardList.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(emptyPanel.Q<Label>("filter-empty-context").text, Is.EqualTo(noMatch));
+                Assert.That(emptyPanel.Q<Label>("filter-empty-body").text, Is.EqualTo("コレクションはそのまま保存されています。"));
+                ScrollView collectionScroll = pageRoot.Q<ScrollView>("card-page");
+                VisualElement adjust = emptyPanel.Q<VisualElement>("empty-adjust-filters-button");
+                collectionScroll.ScrollTo(adjust);
+                yield return null;
+                Assert.That(adjust.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                SendTap(adjust);
+                yield return null;
+                Assert.That(filterSheet.IsVisible, Is.True);
+                Assert.That(search.value, Is.EqualTo(noMatch));
+                SendTap(pageRoot.Q<VisualElement>("close-filters-button"));
+                yield return null;
+                VisualElement clear = emptyPanel.Q<VisualElement>("empty-clear-filters-button");
+                collectionScroll.ScrollTo(clear);
+                yield return null;
+                Assert.That(clear.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+                SendTap(clear);
+                yield return null;
+                yield return null;
+                Assert.That(emptyPanel.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(cardList.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(search.value, Is.Empty);
+                Assert.That((int)GetProperty(controller, "CurrentCardCount"), Is.EqualTo(visibleCards.Length));
+                Assert.That(progressStore.GetProgress(visibleCards[0].Id).OwnedCount, Is.EqualTo(2));
 
                 SendTap(pageRoot.Q<VisualElement>("nav-collection"));
                 Assert.That(routedScenes, Is.Empty);

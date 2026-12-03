@@ -1756,6 +1756,30 @@ MonoBehaviour:
     m_Localized: "关于这个卡包"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445961
+    m_Localized: "你已有的收藏仍然保留。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445962
+    m_Localized: "清除筛选"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445963
+    m_Localized: "没有收藏卡牌"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445964
+    m_Localized: "打开一个卡包，获得你的第一张卡牌。也可以先浏览已安装的卡牌。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445965
+    m_Localized: "选择卡包"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445966
+    m_Localized: "浏览已安装系列"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
