@@ -1222,6 +1222,16 @@ namespace Gacha.Tests.PlayMode
                 controller.RefreshDownloadNetworkState();
                 Assert.That(controller.RetryFailedQueueItems(), Is.False);
                 Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+                Assert.That(controller.ShowDownloadFailure(RetryId), Is.True,
+                    "Failure details must remain reachable while downloads are offline.");
+                VisualElement failure = root.Q("content-download-failure");
+                Assert.That(failure.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(failure.Q<Label>("content-failure-package").text, Is.EqualTo(RetryId));
+                Assert.That(failure.Q<Label>("content-failure-reason").text, Does.Not.Contain("fixture transfer failed"));
+                Assert.That(failure.Q<Label>("content-failure-conditions").text, Is.Not.Empty);
+                Assert.That(controller.TryHandleBack(), Is.True);
+                Assert.That(failure.style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(controller.QueueSnapshot.FailedCount, Is.EqualTo(1));
                 network.Type = ContentNetworkType.MobileData;
                 controller.RefreshDownloadNetworkState();
                 Assert.That(controller.RetryFailedQueueItems(), Is.False);

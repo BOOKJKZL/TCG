@@ -187,19 +187,12 @@
 
 .settings-diagnostics-artwork {
     width: 92%;
-    max-width: 455px;
+    max-width: 840px;
     height: 274px;
     align-self: center;
     flex-shrink: 0;
     margin-top: 14px;
     margin-bottom: 25px;
-}
-
-.settings-diagnostics-result.is-short .settings-diagnostics-artwork {
-    max-width: 242px;
-    height: 146px;
-    margin-top: 4px;
-    margin-bottom: 12px;
 }
 
 .settings-diagnostics-artwork__card {

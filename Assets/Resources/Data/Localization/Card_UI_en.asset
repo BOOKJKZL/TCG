@@ -1669,6 +1669,34 @@ MonoBehaviour:
     m_Localized: "Done"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445937
+    m_Localized: "Download details"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445938
+    m_Localized: "Download incomplete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445939
+    m_Localized: "The transfer stopped before this pack finished. Installed packs are unchanged."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445940
+    m_Localized: "A required pack did not finish. Check the download conditions and try again."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445941
+    m_Localized: "{0} kept of {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445942
+    m_Localized: "This pack will download again from the beginning."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445943
+    m_Localized: "Try later"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

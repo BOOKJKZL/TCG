@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Gacha.Application;
@@ -488,15 +489,20 @@ public sealed class CloudConflictSettingsDialog : MonoBehaviour
 
     private sealed class UnityInventoryConflictTarget : IInventoryConflictTarget
     {
-        public InventoryData CaptureLocal() =>
-            CloudInventoryConflictCoordinator.Clone(Inventory.Instance?.Data);
+        private IReadOnlyList<OpeningPresentationReceipt> originalOpeningHistory;
+
+        public InventoryData CaptureLocal()
+        {
+            originalOpeningHistory = LocalSaveService.ReadOpeningPresentationHistory();
+            return CloudInventoryConflictCoordinator.Clone(Inventory.Instance?.Data);
+        }
 
         public void ApplyLocal(InventoryData inventory)
         {
             if (Inventory.Instance == null)
                 throw new InvalidOperationException("The player inventory is unavailable.");
             InventoryData selected = CloudInventoryConflictCoordinator.Clone(inventory);
-            LocalSaveService.Commit(selected);
+            LocalSaveService.CommitCloudChoice(selected, originalOpeningHistory);
             Inventory.Instance.ReplaceData(selected);
         }
 

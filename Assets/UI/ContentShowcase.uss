@@ -77,6 +77,17 @@
     align-items: center;
 }
 
+.content-package-row__failure-details {
+    display: none;
+    min-height: 48px;
+    align-self: flex-start;
+    margin-top: 6px;
+}
+
+.content-package-row__failure-details.is-visible {
+    display: flex;
+}
+
 .content-package-cover {
     position: relative;
     flex-shrink: 0;
@@ -105,6 +116,51 @@
 
 .content-package-cover .async-card-image.is-ready {
     opacity: 1;
+}
+
+.content-download-failure .content-package-cover {
+    height: 228px;
+    width: 164px;
+    align-self: center;
+    margin: 8px 0 14px 0;
+    border-radius: 12px;
+}
+
+.mobile-layout--compact .content-download-failure .content-package-cover {
+    height: 146px;
+    width: 106px;
+}
+
+.content-download-failure__package,
+.content-download-failure__language {
+    -unity-text-align: middle-center;
+}
+
+.content-download-failure__package {
+    -unity-font-style: bold;
+    color: var(--home-text);
+}
+
+.content-download-failure__language,
+.content-download-failure__conditions {
+    color: var(--home-secondary);
+}
+
+.content-download-failure__reason {
+    background-color: var(--ui-warning-surface);
+    color: var(--ui-warning);
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 10px;
+}
+
+.content-download-failure .mobile-action--primary {
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.content-download-failure .mobile-action--primary .mobile-action__label {
+    color: white;
 }
 
 .content-download-preview {

@@ -169,7 +169,16 @@ public static class LocalSaveService
 
     public static void Commit(InventoryData data) => Commit(data, null);
 
-    internal static void Commit(InventoryData data, OpeningPresentationReceipt openingPresentation)
+    internal static void Commit(InventoryData data, OpeningPresentationReceipt openingPresentation) =>
+        Commit(data, openingPresentation, null);
+
+    public static void CommitCloudChoice(
+        InventoryData data, IReadOnlyList<OpeningPresentationReceipt> originalOpeningHistory) =>
+        Commit(data, null, originalOpeningHistory);
+
+    private static void Commit(
+        InventoryData data, OpeningPresentationReceipt openingPresentation,
+        IReadOnlyList<OpeningPresentationReceipt> originalOpeningHistory)
     {
         if (!automaticSaveEnabled)
         {
@@ -180,7 +189,7 @@ public static class LocalSaveService
 
         try
         {
-            SaveToPath(DefaultPath(), data, null, false, openingPresentation);
+            SaveToPath(DefaultPath(), data, null, false, openingPresentation, originalOpeningHistory);
         }
         catch (Exception exception)
         {
@@ -302,7 +311,8 @@ public static class LocalSaveService
 
     private static long SaveToPath(
         string path, InventoryData data, Action<LocalSaveWriteStage> afterStage, bool explicitRecovery,
-        OpeningPresentationReceipt openingPresentation = null)
+        OpeningPresentationReceipt openingPresentation = null,
+        IReadOnlyList<OpeningPresentationReceipt> originalOpeningHistory = null)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
         ValidatePath(path);
@@ -324,9 +334,12 @@ public static class LocalSaveService
         InventorySnapshotValidator.Validate(snapshot);
         string payloadJson = JsonConvert.SerializeObject(snapshot, Formatting.None);
         byte[] payloadBytes = Encoding.UTF8.GetBytes(payloadJson);
+        IReadOnlyList<OpeningPresentationReceipt> existingOpeningHistory = existing.OpeningPresentations;
+        if (originalOpeningHistory?.Count > 0)
+            existingOpeningHistory = originalOpeningHistory.Concat(existingOpeningHistory).ToArray();
         List<OpeningPresentationReceipt> presentations = explicitRecovery
             ? new List<OpeningPresentationReceipt>()
-            : MatchOpeningPresentations(data, existing.OpeningPresentations, openingPresentation);
+            : MatchOpeningPresentations(data, existingOpeningHistory, openingPresentation);
         var envelope = new LocalSaveEnvelope
         {
             SaveSchemaVersion = SaveSchemaVersion,

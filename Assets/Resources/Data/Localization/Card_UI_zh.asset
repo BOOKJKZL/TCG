@@ -1660,6 +1660,34 @@ MonoBehaviour:
     m_Localized: "完成"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445937
+    m_Localized: "查看下载失败详情"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445938
+    m_Localized: "下载未完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445939
+    m_Localized: "本次下载中断，已安装的卡包不受影响。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445940
+    m_Localized: "所需的卡包尚未下载完成。请检查下载条件后重试。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445941
+    m_Localized: "已保留 {0}／总计 {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445942
+    m_Localized: "继续后将从头下载这个卡包。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445943
+    m_Localized: "稍后重试"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

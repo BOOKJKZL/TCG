@@ -358,6 +358,9 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(artwork.childCount, Is.EqualTo(3));
                 Assert.That(artwork.pickingMode, Is.EqualTo(PickingMode.Ignore));
                 Assert.That(leadCard.layout.height, Is.GreaterThan(60));
+                Assert.That(artwork.layout.height, Is.LessThanOrEqualTo(page.Scroll.contentViewport.layout.height * 0.34f + 1));
+                if (sample.Height == 2160)
+                    Assert.That(artwork.layout.width, Is.GreaterThan(690), "A tall viewport must make room for a dominant card fan.");
                 Assert.That(leadCard.childCount, Is.Zero, "The outline is visible without a downloaded image.");
                 AssertNoSentinel(page.Document.rootVisualElement);
                 Tap(page.DiagnosticsDoneAction.Root);

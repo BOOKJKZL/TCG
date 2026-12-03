@@ -1678,6 +1678,34 @@ MonoBehaviour:
     m_Localized: "完了"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445937
+    m_Localized: "ダウンロードの詳細"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445938
+    m_Localized: "ダウンロード未完了"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445939
+    m_Localized: "パックのダウンロードが中断されました。インストール済みのパックは変更されていません。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445940
+    m_Localized: "必要なパックが完了していません。ダウンロード条件を確認して再試行してください。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445941
+    m_Localized: "{1} のうち {0} を保持しています"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445942
+    m_Localized: "このパックは最初からダウンロードされます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445943
+    m_Localized: "後で再試行"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

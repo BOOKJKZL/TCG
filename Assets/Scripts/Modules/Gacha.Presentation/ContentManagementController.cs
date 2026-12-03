@@ -125,7 +125,14 @@ namespace Gacha.Presentation
                 ["content.confirm.remove.body"] = "Remove {0} from this device? Your collection progress stays saved.",
                 ["content.action.confirm_download"] = "Download",
                 ["content.action.cancel_confirmation"] = "Cancel",
-                ["content.status.queued"] = "Queued for download"
+                ["content.status.queued"] = "Queued for download",
+                ["content.failure.review"] = "Download details",
+                ["content.failure.title"] = "Download incomplete",
+                ["content.failure.transfer"] = "The transfer stopped before this pack finished. Installed packs are unchanged.",
+                ["content.failure.dependency"] = "A required pack did not finish. Check the download conditions and try again.",
+                ["content.failure.retained"] = "{0} kept of {1}",
+                ["content.failure.restart"] = "This pack will download again from the beginning.",
+                ["content.failure.later"] = "Try later"
             };
 
         private sealed class PackageCover : IDisposable
@@ -164,6 +171,7 @@ namespace Gacha.Presentation
                 Action<string> pause,
                 Action<string> cancel,
                 Action<string> remove,
+                Action<string> reviewFailure,
                 Action<string, bool> selectionChanged)
             {
                 Root = new VisualElement();
@@ -198,6 +206,9 @@ namespace Gacha.Presentation
                 Progress.AddToClassList("content-package-row__progress");
                 ProgressLabel = new Label();
                 ProgressLabel.AddToClassList("content-package-row__progress-value");
+                FailureDetails = ActionControl("failure-details", () => reviewFailure(Entry?.Package.PackageId));
+                FailureDetails.Root.AddToClassList("content-button--quiet");
+                FailureDetails.Root.AddToClassList("content-package-row__failure-details");
                 var actions = new VisualElement();
                 actions.AddToClassList("content-package-row__actions");
                 Actions = actions;
@@ -219,6 +230,7 @@ namespace Gacha.Presentation
                 actions.Add(Download.Root);
                 controls.Add(Progress);
                 controls.Add(ProgressLabel);
+                controls.Add(FailureDetails.Root);
                 controls.Add(actions);
                 Root.Add(Selection);
                 Root.Add(identity);
@@ -229,7 +241,9 @@ namespace Gacha.Presentation
                     MobileAccessibility.RegisterItem(Download, "packages/download", PackageId, () => ActionLabel(Download)),
                     MobileAccessibility.RegisterItem(Pause, "packages/pause", PackageId, () => ActionLabel(Pause)),
                     MobileAccessibility.RegisterItem(Remove, "packages/remove", PackageId, () => ActionLabel(Remove)),
-                    MobileAccessibility.RegisterItem(Cancel, "packages/cancel", PackageId, () => ActionLabel(Cancel))
+                    MobileAccessibility.RegisterItem(Cancel, "packages/cancel", PackageId, () => ActionLabel(Cancel)),
+                    MobileAccessibility.RegisterItem(FailureDetails, "packages/failure-details", PackageId,
+                        () => ActionLabel(FailureDetails))
                 };
             }
 
@@ -254,6 +268,7 @@ namespace Gacha.Presentation
             public MobileActionControl Pause { get; }
             public MobileActionControl Remove { get; }
             public MobileActionControl Cancel { get; }
+            public MobileActionControl FailureDetails { get; }
             public InstalledContentPackage Installed { get; set; }
             public string LifecycleError { get; set; }
             public ContentPackageOperationState? LastState { get; set; }
@@ -279,6 +294,7 @@ namespace Gacha.Presentation
                 Metadata.text = string.Empty;
                 Status.text = string.Empty;
                 ProgressLabel.text = string.Empty;
+                SetFailureDetails(false);
                 Installed = null;
                 LifecycleError = null;
                 LastState = null;
@@ -292,10 +308,17 @@ namespace Gacha.Presentation
                 Animation?.Pause();
                 Entry = null;
                 Cover.Unbind();
+                SetFailureDetails(false);
                 Installed = null;
                 LifecycleError = null;
                 LastState = null;
                 Animation = null;
+            }
+
+            public void SetFailureDetails(bool visible)
+            {
+                FailureDetails.Allowed = visible;
+                FailureDetails.Root.EnableInClassList("is-visible", visible);
             }
 
             private static MobileActionControl ActionControl(string name, Action clicked)
@@ -306,6 +329,54 @@ namespace Gacha.Presentation
                 label.AddToClassList("content-button__label");
                 root.Add(label);
                 return new MobileActionControl(root, clicked, fallbackLabelClass: "content-button__label");
+            }
+        }
+
+        private sealed class DownloadFailureView : IDisposable
+        {
+            public DownloadFailureView(Action retry, Action dismiss)
+            {
+                Sheet.Root.AddToClassList("content-download-failure");
+                Sheet.Content.Add(Cover.Root);
+                Sheet.Content.Add(PackageName);
+                Sheet.Content.Add(Language);
+                Progress.AddToClassList("content-package-row__progress");
+                Sheet.Content.Add(Progress);
+                Sheet.Content.Add(Retained);
+                Sheet.Content.Add(Reason);
+                Sheet.Content.Add(Conditions);
+                Retry = new MobileActionControl("content-failure-retry", string.Empty, retry, MobileActionTone.Primary);
+                Later = new MobileActionControl("content-failure-later", string.Empty, dismiss);
+                Sheet.Actions.Add(Retry.Root);
+                Sheet.Actions.Add(Later.Root);
+                Sheet.DismissRequested += dismiss;
+            }
+
+            public MobileSheetPresenter Sheet { get; } = new MobileSheetPresenter("content-download-failure");
+            public PackageCover Cover { get; } = new PackageCover();
+            public Label PackageName { get; } = DetailLabel("package");
+            public Label Language { get; } = DetailLabel("language");
+            public ProgressBar Progress { get; } = new ProgressBar { lowValue = 0f, highValue = 100f };
+            public Label Retained { get; } = DetailLabel("retained");
+            public Label Reason { get; } = DetailLabel("reason");
+            public Label Conditions { get; } = DetailLabel("conditions");
+            public MobileActionControl Retry { get; }
+            public MobileActionControl Later { get; }
+
+            public void Dispose()
+            {
+                Retry.Dispose();
+                Later.Dispose();
+                Cover.Dispose();
+                Sheet.Dispose();
+            }
+
+            private static Label DetailLabel(string name)
+            {
+                var label = new Label { name = "content-failure-" + name };
+                label.AddToClassList("mobile-sheet__body");
+                label.AddToClassList("content-download-failure__" + name);
+                return label;
             }
         }
 
@@ -373,6 +444,8 @@ namespace Gacha.Presentation
         private MobileActionControl queueRetryAction;
         private MobileActionControl queueCancelAction;
         private MobileActionControl errorRetryAction;
+        private DownloadFailureView downloadFailure;
+        private string downloadFailurePackageId;
         private MobileActionControl errorHomeAction;
         private MobileActionControl clearLaunchAction;
         private MobilePrimaryNavigation primaryNavigation;
@@ -549,10 +622,11 @@ namespace Gacha.Presentation
             return StartSelectedPackages();
         }
 
-        public bool RetryFailedQueueItems()
+        public bool RetryFailedQueueItems() => RetryQueuePackages(FailedQueuePackageIds());
+
+        private bool RetryQueuePackages(string[] failedIds)
         {
             ContentPackageInstallQueue queue = installQueue;
-            string[] failedIds = FailedQueuePackageIds();
             ContentPackageSelectionSummary summary = SummarizeQueueRetry(failedIds);
             if (queue == null || summary == null || downloadPolicy == null)
                 return false;
@@ -714,6 +788,8 @@ namespace Gacha.Presentation
             systemBack?.DisposeBinding();
             confirmationPresenter?.Dispose();
             confirmationPresenter = null;
+            downloadFailure?.Dispose();
+            downloadFailure = null;
             mobilePageShell?.Dispose();
             typography?.Dispose();
             mobilePageShell = null;
@@ -934,6 +1010,8 @@ namespace Gacha.Presentation
             }
             confirmationPresenter.Sheet.Content.Add(downloadConfirmationDetails);
             MobileTypography.Bind(confirmationPresenter.Root, MobileTypographyProfiles.Shared);
+            downloadFailure = new DownloadFailureView(ContinueFailedDownload, () => CloseDownloadFailure());
+            mobilePageShell.ModalLayer.Add(downloadFailure.Sheet.Root);
             mobilePageShell.ModalLayer.Add(confirmationPresenter.Root);
             shell.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
             shell.contentViewport.RegisterCallback<GeometryChangedEvent>(OnLibraryViewportChanged);
@@ -1037,6 +1115,17 @@ namespace Gacha.Presentation
             accessibility.Action("confirm", confirmationPresenter.Confirm);
             accessibility.Action("confirm-danger", confirmationPresenter.DangerConfirm);
             accessibility.Action("cancel", confirmationPresenter.Cancel);
+
+            accessibility.Sheet("download-failure", downloadFailure.Sheet, CloseDownloadFailure);
+            accessibility.Text("package", downloadFailure.PackageName);
+            accessibility.Text("language", downloadFailure.Language);
+            accessibility.Text("retained", downloadFailure.Retained);
+            accessibility.Text("reason", downloadFailure.Reason);
+            accessibility.Text("conditions", downloadFailure.Conditions);
+            accessibility.ScrollPosition("download-failure-scroll", downloadFailure.Sheet.Scroll,
+                () => downloadFailure.Sheet.Title.text);
+            accessibility.Action("continue", downloadFailure.Retry);
+            accessibility.Action("later", downloadFailure.Later);
         }
 
         private void Update()
@@ -1250,6 +1339,7 @@ namespace Gacha.Presentation
                 PauseClicked,
                 CancelClicked,
                 RemoveClicked,
+                packageId => ShowDownloadFailure(packageId),
                 SelectionChanged);
             row.Root.userData = row;
             MobileTypography.Bind(row.Root, MobileTypographyProfiles.Content);
@@ -1297,6 +1387,7 @@ namespace Gacha.Presentation
             row.Pause.Dispose();
             row.Remove.Dispose();
             row.Cancel.Dispose();
+            row.FailureDetails.Dispose();
         }
 
         private void RemoveVisibleBinding(PackageRow row)
@@ -1509,6 +1600,8 @@ namespace Gacha.Presentation
                 queueSnapshot?.Paused == true && canAttemptDownload,
                 canRetry,
                 queueSnapshot != null && queueSnapshot.Items.Count > 0 && !queueSnapshot.IsComplete);
+            if (downloadFailure?.Sheet.IsVisible == true)
+                RefreshDownloadFailure();
 
             foreach (VisualElement element in packageList
                          .Query<VisualElement>(className: "content-package-row").ToList())
@@ -1533,6 +1626,143 @@ namespace Gacha.Presentation
                 return null;
             ContentPackageSelectionSummary summary = ContentPackageLibrary.SummarizeSelection(catalog, failedIds, LookupInstalled);
             return removingPackageIds.Overlaps(summary.PackageIds) ? null : summary;
+        }
+
+        public bool ShowDownloadFailure(string packageId)
+        {
+            if (downloadFailure == null || confirmationPresenter?.IsVisible == true ||
+                !TryReadDownloadFailure(packageId, out ContentPackageCatalogEntry entry, out _, out _))
+                return false;
+            downloadFailurePackageId = packageId;
+            BindPackageCover(downloadFailure.Cover, entry.Metadata);
+            RefreshDownloadFailure();
+            downloadFailure.Sheet.Show(L("content.failure.title"));
+            downloadFailure.Sheet.Root.schedule.Execute(() =>
+            {
+                if (!destroyed && downloadFailure?.Sheet.IsVisible == true && downloadFailurePackageId == packageId)
+                    MobileAccessibility.RequestFocus("content/download-failure/title");
+            }).StartingIn(32);
+            return true;
+        }
+
+        private bool TryReadDownloadFailure(
+            string packageId,
+            out ContentPackageCatalogEntry entry,
+            out ContentPackageOperationSnapshot snapshot,
+            out bool queued)
+        {
+            entry = packageId == null ? null : catalog?.Find(packageId);
+            snapshot = null;
+            queued = false;
+            if (destroyed || entry == null || !operations.TryGetValue(packageId, out ContentPackageInstallCoordinator operation))
+                return false;
+            snapshot = operation.Current;
+            ContentPackageQueueItemSnapshot queueItem = queueSnapshot?.Items.FirstOrDefault(item => item.PackageId == packageId);
+            queued = queueItem?.State == ContentPackageQueueItemState.Failed;
+            return IsDownloadFailure(snapshot, queueItem);
+        }
+
+        private static bool IsDownloadFailure(ContentPackageOperationSnapshot snapshot, ContentPackageQueueItemSnapshot queueItem) =>
+            snapshot.State == ContentPackageOperationState.Failed || snapshot.State == ContentPackageOperationState.Blocked ||
+            (snapshot.State == ContentPackageOperationState.Idle && queueItem?.State == ContentPackageQueueItemState.Failed);
+
+        private void RefreshDownloadFailure()
+        {
+            if (!TryReadDownloadFailure(downloadFailurePackageId, out ContentPackageCatalogEntry entry,
+                    out ContentPackageOperationSnapshot snapshot, out bool queued))
+            {
+                CloseDownloadFailure();
+                return;
+            }
+
+            downloadFailure.Sheet.Title.text = L("content.failure.title");
+            downloadFailure.PackageName.text = entry.Metadata.GetDisplayName(CurrentUiLanguageId(), entry.Package.PackageId);
+            string language = entry.Metadata.ContentLanguageId;
+            string languageKey = language == null ? null : "content.filter.language." + language.ToLowerInvariant();
+            downloadFailure.Language.text = languageKey != null && EnglishFallbacks.ContainsKey(languageKey)
+                ? L(languageKey) : language;
+            long totalBytes = Math.Max(0, entry.Package.DownloadBytes);
+            long bytes = Math.Min(totalBytes, Math.Max(0, snapshot.Download?.DownloadedBytes ?? 0));
+            float progress = totalBytes > 0 ? (float)bytes * 100f / totalBytes : 0f;
+            downloadFailure.Progress.value = progress;
+            downloadFailure.Progress.title = Mathf.RoundToInt(progress) + "%";
+            downloadFailure.Retained.text = bytes > 0
+                ? string.Format(L("content.failure.retained"), FormatBytes(bytes), FormatBytes(totalBytes))
+                : L("content.failure.restart");
+            downloadFailure.Reason.text = queued && snapshot.State == ContentPackageOperationState.Idle
+                ? L("content.failure.dependency") : DownloadFailureReason(snapshot);
+            ContentDownloadPreflightResult preflight = FailurePreflight(entry.Package.PackageId, queued, out _);
+            downloadFailure.Conditions.text = preflight == null ? string.Empty : DescribePreflight(preflight);
+            downloadFailure.Retry.SetLabel(L(bytes > 0 ? "content.action.resume" : "content.action.retry"));
+            downloadFailure.Retry.SetEnabled(CanConfirmRetry(preflight));
+            downloadFailure.Later.SetLabel(L("content.failure.later"));
+        }
+
+        private ContentDownloadPreflightResult FailurePreflight(string packageId, bool queued, out string[] failedIds)
+        {
+            ContentPackageSelectionSummary summary = ContentPackageLibrary.SummarizeSelection(catalog, new[] { packageId }, LookupInstalled);
+            failedIds = queued ? FailedQueuePackageIds().Intersect(summary.PackageIds, StringComparer.Ordinal).ToArray()
+                : Array.Empty<string>();
+            if (queued)
+                summary = SummarizeQueueRetry(failedIds);
+            return summary == null || removingPackageIds.Overlaps(summary.PackageIds) ? null : downloadPolicy?.Evaluate(summary);
+        }
+
+        private static bool CanConfirmRetry(ContentDownloadPreflightResult result) => result?.CanStart == true ||
+            result?.Status == ContentDownloadPreflightStatus.CellularConfirmationRequired;
+
+        private string DownloadFailureReason(ContentPackageOperationSnapshot snapshot) =>
+            snapshot.FailureStage == ContentPackageOperationFailureStage.Download
+                ? L("content.failure.transfer") : PlayerUiErrorText.Body(ErrorFor(snapshot));
+
+        private void ContinueFailedDownload()
+        {
+            string packageId = downloadFailurePackageId;
+            if (!TryReadDownloadFailure(packageId, out _, out _, out bool queued))
+            {
+                CloseDownloadFailure();
+                return;
+            }
+            ContentDownloadPreflightResult preflight = FailurePreflight(packageId, queued, out string[] failedIds);
+            if (!CanConfirmRetry(preflight))
+            {
+                RefreshDownloadFailure();
+                return;
+            }
+
+            CloseDownloadFailure();
+            if (queued)
+                RetryQueuePackages(failedIds);
+            else if (preflight.CanStart)
+                StartConfirmedPackage(packageId, false);
+            else
+                RequestPackageDownloadConfirmation(packageId);
+        }
+
+        private bool CloseDownloadFailure()
+        {
+            if (downloadFailure?.Sheet.IsVisible != true)
+                return false;
+            string packageId = downloadFailurePackageId;
+            downloadFailurePackageId = null;
+            downloadFailure.Cover.Unbind();
+            downloadFailure.Sheet.HideImmediately();
+            int displayedIndex = displayedItems.FindIndex(item => item.Package.PackageId == packageId);
+            if (!rows.ContainsKey(packageId) && displayedIndex >= 0)
+                packageList.ScrollToItem(displayedIndex);
+            packageList.schedule.Execute(() =>
+            {
+                if (destroyed || downloadFailure?.Sheet.IsVisible == true || confirmationPresenter?.IsVisible == true)
+                    return;
+                if (rows.TryGetValue(packageId, out PackageRow row) && row.FailureDetails.IsAvailable)
+                {
+                    row.FailureDetails.Root.Focus();
+                    MobileAccessibility.RequestFocus("content/packages/failure-details/" + packageId);
+                    return;
+                }
+                MobileAccessibility.RequestFocus("content/packages-position");
+            }).StartingIn(32);
+            return true;
         }
 
         private bool PrepareBatchDownload()
@@ -2028,7 +2258,7 @@ namespace Gacha.Presentation
             else if (snapshot.State == ContentPackageOperationState.Idle && row.Installed != null)
                 status = L(installedCurrent ? "content.status.current" : "content.status.update_available");
             if (!string.IsNullOrWhiteSpace(item.ErrorMessage))
-                status = PlayerUiErrorText.Body(ErrorFor(snapshot));
+                status = DownloadFailureReason(snapshot);
             else if (!string.IsNullOrWhiteSpace(item.WarningMessage))
                 status = L("content.status.installed");
             bool removing = removingPackageIds.Contains(packageId);
@@ -2058,6 +2288,8 @@ namespace Gacha.Presentation
             row.Progress.style.display = showProgress ? DisplayStyle.Flex : DisplayStyle.None;
             row.ProgressLabel.text = showProgress ? row.Progress.title : string.Empty;
             row.ProgressLabel.style.display = row.Progress.style.display;
+            row.FailureDetails.SetLabel(L("content.failure.review"));
+            row.SetFailureDetails(IsDownloadFailure(snapshot, queueItem));
 
             bool hasPrimary = item.UiState.PrimaryAction != ContentPackagePrimaryAction.None;
             if (snapshot.State == ContentPackageOperationState.Idle && installedCurrent)
@@ -2294,7 +2526,8 @@ namespace Gacha.Presentation
         {
             if (destroyed)
                 return false;
-            if (confirmationPresenter?.TryCancel() == true || navigationRequested || removingPackageIds.Count > 0)
+            if (confirmationPresenter?.TryCancel() == true || CloseDownloadFailure() ||
+                navigationRequested || removingPackageIds.Count > 0)
                 return true;
             string sceneName = ContentReturnNavigation.PeekOrDefault("002_MainMenuScene");
             NavigateAfterSuspend(

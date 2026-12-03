@@ -247,6 +247,7 @@ namespace Gacha.Presentation
         private readonly VisualElement recoveryArtwork;
         private readonly VisualElement diagnosticsTools;
         private readonly VisualElement diagnosticsResult;
+        private readonly VisualElement diagnosticsArtwork;
         private readonly VisualElement[] diagnosticsArtworkSlots;
         private readonly List<AsyncCardImageView> diagnosticsCardImages = new List<AsyncCardImageView>(3);
         private CardTextureCache diagnosticsTextureCache;
@@ -317,6 +318,7 @@ namespace Gacha.Presentation
             recoveryArtwork = RequiredElement("settings-recovery-artwork");
             diagnosticsTools = RequiredElement("settings-diagnostics-tools");
             diagnosticsResult = RequiredElement("settings-diagnostics-result");
+            diagnosticsArtwork = RequiredElement("settings-diagnostics-artwork");
             diagnosticsArtworkSlots = new[]
             {
                 RequiredElement("settings-diagnostics-card-center"),
@@ -775,7 +777,7 @@ namespace Gacha.Presentation
             diagnosticsResult.EnableInClassList("is-hidden", !visible);
             RefreshPageTitle();
             if (visible)
-                UpdateDiagnosticsFlowHeight(Scroll.contentViewport.layout.height);
+                UpdateDiagnosticsFlowLayout(Scroll.contentViewport.layout);
             else
                 ClearDiagnosticsArtwork();
             Scroll.scrollOffset = Vector2.zero;
@@ -799,13 +801,20 @@ namespace Gacha.Presentation
             if (RecoveryFlowActive)
                 UpdateFlowHeight(recoveryFlow, change.newRect.height);
             else if (DiagnosticsResultActive)
-                UpdateDiagnosticsFlowHeight(change.newRect.height);
+                UpdateDiagnosticsFlowLayout(change.newRect);
         }
 
-        private void UpdateDiagnosticsFlowHeight(float height)
+        private void UpdateDiagnosticsFlowLayout(Rect viewport)
         {
-            UpdateFlowHeight(diagnosticsResult, height);
-            diagnosticsResult.EnableInClassList("is-short", height > 0f && height < 750f);
+            UpdateFlowHeight(diagnosticsResult, viewport.height);
+            if (!(viewport.width > 0f) || !(viewport.height > 0f))
+                return;
+            const float artworkHeightPerWidth = 0.60f;
+            float widthAvailable = Mathf.Min(viewport.width * 0.92f, 840f);
+            float widthFromHeight = viewport.height * 0.34f / artworkHeightPerWidth;
+            float artworkWidth = Mathf.Min(widthAvailable, widthFromHeight);
+            diagnosticsArtwork.style.width = artworkWidth;
+            diagnosticsArtwork.style.height = artworkWidth * artworkHeightPerWidth;
         }
 
         private void UpdateFlowHeight(VisualElement flow, float height)

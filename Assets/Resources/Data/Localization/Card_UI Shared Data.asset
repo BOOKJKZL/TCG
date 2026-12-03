@@ -1643,6 +1643,34 @@ MonoBehaviour:
     m_Key: settings.diagnostics.result.done
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445937
+    m_Key: content.failure.review
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445938
+    m_Key: content.failure.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445939
+    m_Key: content.failure.transfer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445940
+    m_Key: content.failure.dependency
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445941
+    m_Key: content.failure.retained
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445942
+    m_Key: content.failure.restart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445943
+    m_Key: content.failure.later
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

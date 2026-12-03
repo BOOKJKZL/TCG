@@ -154,6 +154,75 @@ public sealed class PlayerRecoveryPersistenceTests
         Assert.That(reloaded.Data.Cards, Is.EquivalentTo(expected));
     }
 
+    [TestCase(typeof(MainMenuBackController))]
+    [TestCase(typeof(CloudConflictSettingsDialog))]
+    public async Task CloudChoice_FailedUploadRestoresAllLocalOpeningDetails(Type panel)
+    {
+        var local = InventoryOpened("local", "local-first", "local-second");
+        var cloud = InventoryOpened("cloud", "cloud-only");
+        inventory.ReplaceData(InventoryOpened("local", "local-first"));
+        CommitOpening(inventory.Data, "local-first", 1);
+        inventory.ReplaceData(local);
+        CommitOpening(inventory.Data, "local-second", 2);
+        Assert.That(LocalSaveService.ReadOpeningPresentationHistory().Select(row => row.TransactionId),
+            Is.EqualTo(new[] { "local-first", "local-second" }));
+
+        var localTargetType = panel.GetNestedTypes(BindingFlags.NonPublic)
+            .Single(type => typeof(IInventoryConflictTarget).IsAssignableFrom(type));
+        var target = new RecordingCloudTarget(
+            (IInventoryConflictTarget)Activator.CreateInstance(localTargetType, true));
+        target.CloudWriteSucceeds = false;
+        var conflict = new CloudInventoryConflictCoordinator();
+        Assert.That(conflict.Prepare(local, cloud, true).RequiresChoice, Is.True);
+        var result = await conflict.ResolveAsync(InventoryConflictChoice.UseCloud, target);
+
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(conflict.HasPending, Is.True);
+        Assert.That(target.Uploads.Single().OpeningHistory.Single().TransactionId, Is.EqualTo("cloud-only"));
+        Assert.That(LocalSaveService.LoadFromPath(path).Data.Cards, Is.EquivalentTo(local.Cards));
+        Assert.That(LocalSaveService.ReadOpeningPresentationHistory().Select(row => row.TransactionId),
+            Is.EqualTo(new[] { "local-first", "local-second" }));
+        Assert.That(LocalSaveService.ReadOpeningPresentation().TransactionId, Is.EqualTo("local-second"));
+
+        target.CloudWriteSucceeds = true;
+        Assert.That((await conflict.ResolveAsync(InventoryConflictChoice.UseCloud, target)).Succeeded, Is.True);
+        Assert.That(LocalSaveService.LoadFromPath(path).Data.Cards, Is.EquivalentTo(cloud.Cards));
+        Assert.That(LocalSaveService.ReadOpeningPresentationHistory(), Is.Empty);
+    }
+
+    private static InventoryData InventoryOpened(string card, params string[] history)
+    {
+        var result = InventoryWith(card, history.Length);
+        result.PacksOpened["test-pack"] = history.Length;
+        for (int index = 0; index < history.Length; index++)
+        {
+            result.OpeningHistory.Add(new OpeningHistoryData
+            {
+                TransactionId = history[index],
+                ProductId = "test-pack",
+                SetId = "test-set",
+                LanguageId = "en",
+                ProfileId = "test-profile",
+                ProductCount = 1,
+                CardCount = 1,
+                NewPrintingCount = index == 0 ? 1 : 0,
+                OpenedAtUtcTicks = DateTime.UnixEpoch.Ticks + index,
+                RarityCounts = new Dictionary<string, int> { ["common"] = 1 }
+            });
+        }
+        return result;
+    }
+
+    private static void CommitOpening(InventoryData data, string transaction, int ordinal)
+    {
+        string card = data.Cards.Single().Key;
+        string json = $"{{\"TransactionId\":\"{transaction}\",\"Packs\":[{{\"Ordinal\":{ordinal},\"Cards\":[{{\"PrintingId\":\"{card}\",\"PreviousCount\":{ordinal - 1}}}]}}]}}";
+        var receipt = Newtonsoft.Json.JsonConvert.DeserializeObject<OpeningPresentationReceipt>(json);
+        var commit = typeof(LocalSaveService).GetMethod("Commit", PrivateStatic, null,
+            new[] { typeof(InventoryData), typeof(OpeningPresentationReceipt) }, null);
+        commit.Invoke(null, new object[] { data, receipt });
+    }
+
     private void ReplaceStaticProperty(Type owner, string name, object replacement)
     {
         PropertyInfo property = owner.GetProperty(name);
@@ -200,12 +269,13 @@ public sealed class PlayerRecoveryPersistenceTests
         private readonly IInventoryConflictTarget local;
         public RecordingCloudTarget(IInventoryConflictTarget local) => this.local = local;
         public List<InventoryData> Uploads { get; } = new List<InventoryData>();
+        public bool CloudWriteSucceeds { get; set; } = true;
         public InventoryData CaptureLocal() => local.CaptureLocal();
         public void ApplyLocal(InventoryData selected) => local.ApplyLocal(selected);
         public Task<bool> SaveCloudAsync(InventoryData selected)
         {
             Uploads.Add(CloudInventoryConflictCoordinator.Clone(selected));
-            return Task.FromResult(true);
+            return Task.FromResult(CloudWriteSucceeds);
         }
     }
 }
