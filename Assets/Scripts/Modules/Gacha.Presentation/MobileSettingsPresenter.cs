@@ -245,6 +245,9 @@ namespace Gacha.Presentation
         private readonly VisualElement recoveryTools;
         private readonly VisualElement recoveryFlow;
         private readonly VisualElement recoveryArtwork;
+        private readonly VisualElement diagnosticsTools;
+        private readonly VisualElement diagnosticsResult;
+        private bool diagnosticsResultVisible;
         private readonly List<AsyncCardImageView> recoveryCardImages = new List<AsyncCardImageView>();
         private CardTextureCache recoveryTextureCache;
         private SettingsSection activeSection;
@@ -309,7 +312,9 @@ namespace Gacha.Presentation
             recoveryTools = RequiredElement("settings-recovery-tools");
             recoveryFlow = RequiredElement("settings-recovery-flow");
             recoveryArtwork = RequiredElement("settings-recovery-artwork");
-            Scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnRecoveryViewportChanged);
+            diagnosticsTools = RequiredElement("settings-diagnostics-tools");
+            diagnosticsResult = RequiredElement("settings-diagnostics-result");
+            Scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnFlowViewportChanged);
             experienceGroup = RequiredLabel("settings-group-experience");
             contentGroup = RequiredLabel("settings-group-content");
             supportGroup = RequiredLabel("settings-group-support");
@@ -359,6 +364,8 @@ namespace Gacha.Presentation
                 "settings-diagnostics-clear-action",
                 callbacks.ClearDiagnostics,
                 MobileActionTone.Danger);
+            DiagnosticsDoneAction = Add("settings-diagnostics-done-slot", "settings-diagnostics-done-action",
+                () => TryCloseDiagnosticsResult(), MobileActionTone.Primary);
             IdentityAction = Add("settings-connect-slot", "settings-connect-action", callbacks.ConnectIdentity);
             KeepLocalAction = Add("settings-cloud-local-slot", "settings-cloud-local-action", callbacks.KeepLocal);
             UseCloudAction = Add(
@@ -372,7 +379,7 @@ namespace Gacha.Presentation
                 UiLanguageAction, CardLanguageAction, SoundAction, MotionAction, HapticsAction,
                 SpeedAction, WifiOnlyAction, ExportAction, ImportAction, ConfirmImportAction,
                 RetryImportAction, RecoveryFlowBackAction,
-                ExportDiagnosticsAction, ClearDiagnosticsAction,
+                ExportDiagnosticsAction, ClearDiagnosticsAction, DiagnosticsDoneAction,
                 IdentityAction, KeepLocalAction, UseCloudAction, MergeAction
             };
 
@@ -413,6 +420,8 @@ namespace Gacha.Presentation
             DiagnosticsSummary = RequiredLabel("settings-diagnostics-summary");
             SaveProtectionStatus = RequiredLabel("settings-save-protection-status");
             DiagnosticsStatus = RequiredLabel("settings-diagnostics-status");
+            DiagnosticsResultHeading = RequiredLabel("settings-diagnostics-result-heading");
+            DiagnosticsResultBody = RequiredLabel("settings-diagnostics-result-body");
             AccountTitle = RequiredLabel("settings-account-title");
             AccountDescription = RequiredLabel("settings-account-description");
             IdentityStatus = RequiredLabel("settings-identity-status");
@@ -488,6 +497,10 @@ namespace Gacha.Presentation
         public Label DiagnosticsSummary { get; }
         public Label SaveProtectionStatus { get; }
         public Label DiagnosticsStatus { get; }
+        public Label DiagnosticsResultHeading { get; }
+        public Label DiagnosticsResultBody { get; }
+        public MobileActionControl DiagnosticsDoneAction { get; }
+        public bool DiagnosticsResultActive => activeSection?.Id == "diagnostics" && diagnosticsResultVisible;
         public Label AccountTitle { get; }
         public Label AccountDescription { get; }
         public Label IdentityStatus { get; }
@@ -557,6 +570,9 @@ namespace Gacha.Presentation
             RefreshRecoveryPageText();
             DiagnosticsTitle.text = CardUiText.Get("settings.diagnostics.title");
             DiagnosticsDescription.text = CardUiText.Get("settings.diagnostics.description");
+            DiagnosticsResultHeading.text = CardUiText.Get("settings.diagnostics.result.heading");
+            DiagnosticsResultBody.text = CardUiText.Get("settings.diagnostics.result.body");
+            DiagnosticsDoneAction.SetLabel(CardUiText.Get("settings.diagnostics.result.done"));
             ExportDiagnosticsAction.SetLabel(CardUiText.Get("settings.diagnostics.action.export"));
             ClearDiagnosticsAction.SetLabel(CardUiText.Get("settings.diagnostics.action.clear"));
             AccountTitle.text = CardUiText.Get("settings.account.title");
@@ -683,7 +699,8 @@ namespace Gacha.Presentation
             RefreshPageTitle();
             if (activeSection?.Id != "recovery")
                 return;
-            UpdateRecoveryHeight(Scroll.contentViewport.layout.height);
+            if (RecoveryFlowActive)
+                UpdateFlowHeight(recoveryFlow, Scroll.contentViewport.layout.height);
             Scroll.scrollOffset = Vector2.zero;
             Scroll.schedule.Execute(() =>
             {
@@ -704,19 +721,62 @@ namespace Gacha.Presentation
             }).StartingIn(32);
         }
 
-        private void OnRecoveryViewportChanged(GeometryChangedEvent change) =>
-            UpdateRecoveryHeight(change.newRect.height);
-
-        private void UpdateRecoveryHeight(float height)
+        public void ShowDiagnosticsResult()
         {
-            if (!RecoveryFlowActive || !(height > 0f))
+            if (!disposed && activeSection?.Id == "diagnostics" && !diagnosticsResultVisible)
+                SetDiagnosticsResultVisible(true);
+        }
+
+        private bool TryCloseDiagnosticsResult()
+        {
+            if (!DiagnosticsResultActive)
+                return false;
+            SetDiagnosticsResultVisible(false);
+            return true;
+        }
+
+        private void SetDiagnosticsResultVisible(bool visible)
+        {
+            diagnosticsResultVisible = visible;
+            diagnosticsTools.EnableInClassList("is-hidden", visible);
+            diagnosticsResult.EnableInClassList("is-hidden", !visible);
+            RefreshPageTitle();
+            if (visible)
+                UpdateFlowHeight(diagnosticsResult, Scroll.contentViewport.layout.height);
+            Scroll.scrollOffset = Vector2.zero;
+            Scroll.schedule.Execute(() =>
+            {
+                if (disposed || activeSection?.Id != "diagnostics" || diagnosticsResultVisible != visible)
+                    return;
+                if (visible)
+                    MobileAccessibility.RequestFocus("settings/diagnostics/result-heading");
+                else
+                {
+                    Scroll.ScrollTo(ExportDiagnosticsAction.Root);
+                    ExportDiagnosticsAction.Root.Focus();
+                    MobileAccessibility.RequestFocus("settings/diagnostics/export");
+                }
+            }).StartingIn(32);
+        }
+
+        private void OnFlowViewportChanged(GeometryChangedEvent change)
+        {
+            if (RecoveryFlowActive)
+                UpdateFlowHeight(recoveryFlow, change.newRect.height);
+            else if (DiagnosticsResultActive)
+                UpdateFlowHeight(diagnosticsResult, change.newRect.height);
+        }
+
+        private void UpdateFlowHeight(VisualElement flow, float height)
+        {
+            if (!(height > 0f))
                 return;
             IResolvedStyle scrollStyle = Scroll.contentContainer.resolvedStyle;
-            IResolvedStyle card = recoveryFlow.parent.resolvedStyle;
+            IResolvedStyle card = flow.parent.resolvedStyle;
             float reserved = scrollStyle.paddingTop + scrollStyle.paddingBottom +
                 card.paddingTop + card.paddingBottom + card.borderTopWidth + card.borderBottomWidth +
                 card.marginTop + card.marginBottom;
-            recoveryFlow.style.minHeight = Mathf.Max(0f, height - reserved);
+            flow.style.minHeight = Mathf.Max(0f, height - reserved);
         }
 
         private string RecoveryPageKey()
@@ -827,6 +887,7 @@ namespace Gacha.Presentation
             RecoveryFlowBackAction.SetEnabled(enabled);
             ExportDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
             ClearDiagnosticsAction.SetEnabled(enabled && diagnosticsAvailable);
+            DiagnosticsDoneAction.SetEnabled(enabled);
             IdentityAction.SetEnabled(enabled && identityAvailable);
             KeepLocalAction.SetEnabled(enabled && conflictAvailable);
             UseCloudAction.SetEnabled(enabled && conflictAvailable);
@@ -844,7 +905,7 @@ namespace Gacha.Presentation
                 return;
             disposed = true;
             CardUiText.TextChanged -= RefreshCurrentText;
-            Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnRecoveryViewportChanged);
+            Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnFlowViewportChanged);
             ClearRestoredArtwork();
             accessibility?.Dispose();
             typography?.Dispose();
@@ -866,6 +927,8 @@ namespace Gacha.Presentation
 
         public bool TryCloseSection()
         {
+            if (TryCloseDiagnosticsResult())
+                return true;
             if (activeSection == null)
                 return false;
             SettingsSection previous = activeSection;
@@ -931,6 +994,8 @@ namespace Gacha.Presentation
         {
             if (activeSection == null)
                 TopBar.SetText(CardUiText.Get("settings.title"), CardUiText.Get("settings.subtitle"));
+            else if (DiagnosticsResultActive)
+                TopBar.SetText(CardUiText.Get("settings.diagnostics.result.title"), null);
             else
                 TopBar.SetText(CardUiText.Get(RecoveryFlowActive ? RecoveryPageKey() : activeSection.TitleKey), null);
         }

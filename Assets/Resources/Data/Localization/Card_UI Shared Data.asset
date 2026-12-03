@@ -1627,6 +1627,22 @@ MonoBehaviour:
     m_Key: settings.recovery.page.restored_art_unavailable
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445933
+    m_Key: settings.diagnostics.result.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445934
+    m_Key: settings.diagnostics.result.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445935
+    m_Key: settings.diagnostics.result.body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445936
+    m_Key: settings.diagnostics.result.done
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

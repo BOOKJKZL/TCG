@@ -391,6 +391,7 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 Assert.That(page.DiagnosticsStatus.text,
                     Is.EqualTo(CardUiText.Get("settings.diagnostics.status.error_safe")));
+                Assert.That(page.DiagnosticsResultActive, Is.False);
                 AssertPlayerTextDoesNotContain(page, secret);
 
                 yield return ScrollToAndTap(page, page.ExportDiagnosticsAction);
@@ -398,13 +399,20 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 Assert.That(page.DiagnosticsStatus.text,
                     Is.EqualTo(CardUiText.Get("settings.diagnostics.status.cancelled")));
+                Assert.That(page.DiagnosticsResultActive, Is.False);
 
                 yield return ScrollToAndTap(page, page.ExportDiagnosticsAction);
                 diagnosticExportCompletion(new MobileSettingsOperationResult(true, path: secret));
                 yield return null;
                 Assert.That(page.DiagnosticsStatus.text,
                     Is.EqualTo(CardUiText.Get("settings.diagnostics.status.exported_safe")));
+                Assert.That(page.DiagnosticsResultActive, Is.True);
+                Assert.That(page.DiagnosticsResultBody.text, Does.Not.Contain(secret));
                 AssertPlayerTextDoesNotContain(page, secret);
+                yield return ScrollToAndTap(page, page.DiagnosticsDoneAction);
+                Assert.That(page.DiagnosticsResultActive, Is.False);
+                diagnosticExportCompletion(new MobileSettingsOperationResult(true, path: secret));
+                Assert.That(page.DiagnosticsResultActive, Is.False, "A repeated picker callback cannot reopen the result.");
 
                 yield return ScrollToAndTap(page, page.ClearDiagnosticsAction);
                 Assert.That(page.Confirmation.IsVisible, Is.True);

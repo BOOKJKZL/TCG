@@ -80,15 +80,25 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="settings-diagnostics-card" class="settings-card mobile-card is-hidden">
-            <ui:Label name="settings-diagnostics-title" class="settings-card__title" />
-            <ui:Label name="settings-diagnostics-description" class="settings-card__description" />
-            <ui:Label name="settings-diagnostics-summary" class="settings-card__summary" />
-            <ui:Label name="settings-save-protection-status" class="settings-card__status" />
-            <ui:VisualElement class="settings-action-grid">
-                <ui:VisualElement name="settings-diagnostics-export-slot" class="settings-action-slot" />
-                <ui:VisualElement name="settings-diagnostics-clear-slot" class="settings-action-slot" />
+            <ui:VisualElement name="settings-diagnostics-tools">
+                <ui:Label name="settings-diagnostics-title" class="settings-card__title" />
+                <ui:Label name="settings-diagnostics-description" class="settings-card__description" />
+                <ui:Label name="settings-diagnostics-summary" class="settings-card__summary" />
+                <ui:Label name="settings-save-protection-status" class="settings-card__status" />
+                <ui:VisualElement class="settings-action-grid">
+                    <ui:VisualElement name="settings-diagnostics-export-slot" class="settings-action-slot" />
+                    <ui:VisualElement name="settings-diagnostics-clear-slot" class="settings-action-slot" />
+                </ui:VisualElement>
+                <ui:Label name="settings-diagnostics-status" class="settings-card__status" />
             </ui:VisualElement>
-            <ui:Label name="settings-diagnostics-status" class="settings-card__status" />
+            <ui:VisualElement name="settings-diagnostics-result" class="settings-diagnostics-result is-hidden">
+                <ui:VisualElement class="settings-diagnostics-result__message">
+                    <ui:Label text="&#x2713;" class="settings-diagnostics-result__check" picking-mode="Ignore" />
+                    <ui:Label name="settings-diagnostics-result-heading" class="settings-card__title" />
+                    <ui:Label name="settings-diagnostics-result-body" class="settings-card__description" />
+                </ui:VisualElement>
+                <ui:VisualElement name="settings-diagnostics-done-slot" class="settings-wide-action-slot settings-diagnostics-result__actions" />
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="settings-account-section" class="is-hidden">

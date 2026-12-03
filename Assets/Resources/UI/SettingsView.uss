@@ -159,31 +159,39 @@
 }
 
 .settings-recovery-flow__message,
-.settings-recovery-flow__snapshot {
+.settings-recovery-flow__snapshot,
+.settings-diagnostics-result__message {
     padding: 16px;
     border-radius: 14px;
     margin-bottom: 12px;
     background-color: var(--ui-raised);
 }
 
-.settings-recovery-flow.is-complete .settings-recovery-flow__message {
+.settings-recovery-flow.is-complete .settings-recovery-flow__message,
+.settings-diagnostics-result__message {
     align-items: center;
     margin-top: auto;
     margin-bottom: auto;
     background-color: var(--home-selected);
 }
 
-.settings-recovery-flow__check {
-    display: none;
+.settings-recovery-flow__check,
+.settings-diagnostics-result__check {
     font-size: 42px;
     color: var(--home-accent-ink);
+}
+
+.settings-recovery-flow__check {
+    display: none;
 }
 
 .settings-recovery-flow.is-complete .settings-recovery-flow__check {
     display: flex;
 }
 
-.settings-recovery-flow.is-complete .settings-recovery-flow__message .settings-card__description {
+.settings-recovery-flow.is-complete .settings-recovery-flow__message .settings-card__description,
+.settings-diagnostics-result__message .settings-card__title,
+.settings-diagnostics-result__message .settings-card__description {
     -unity-text-align: upper-center;
 }
 
@@ -196,13 +204,15 @@
     margin-top: 10px;
 }
 
-.settings-recovery-flow__actions {
+.settings-recovery-flow__actions,
+.settings-wide-action-slot.settings-diagnostics-result__actions {
     flex-shrink: 0;
     margin-top: auto;
 }
 
 .settings-recovery-flow .mobile-action--primary,
 .settings-recovery-flow.is-complete .settings-recovery-flow__return .mobile-action,
+.settings-diagnostics-result .mobile-action--primary,
 .settings-recovery-preview-active #mobile-confirmation .mobile-action--danger {
     border-color: var(--home-accent);
     background-color: var(--home-accent);
@@ -210,6 +220,7 @@
 
 .settings-recovery-flow .mobile-action--primary .mobile-action__label,
 .settings-recovery-flow.is-complete .settings-recovery-flow__return .mobile-action__label,
+.settings-diagnostics-result .mobile-action--primary .mobile-action__label,
 .settings-recovery-preview-active #mobile-confirmation .mobile-action--danger .mobile-action__label {
     color: white;
 }

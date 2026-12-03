@@ -325,6 +325,48 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Settings_DiagnosticsExportResult_UsesLocalizedReachableReturn()
+        {
+            foreach (LayoutCase sample in Cases("zh").Append(new LayoutCase("en", 1080, 2160)))
+            {
+                yield return Load("005_SettingScene", "MainMenuBackController", sample);
+                Component controller = Controller("MainMenuBackController");
+                var page = Property<MobileSettingsPresenter>(controller, "SettingsPresenter");
+                SetField(controller, "operationOverridesForTests", new MobileSettingsOperationOverrides
+                {
+                    PickerBusy = () => false,
+                    DiagnosticsStatus = () => new MobileSettingsDiagnosticsData(2, 1024, 7, 2048, true),
+                    ExportDiagnostics = completed => completed(new MobileSettingsOperationResult(true, path: Sentinel))
+                });
+                Invoke<object>(controller, "RefreshAll");
+                viewport = new LayoutViewport(page.Document, sample);
+                viewport.Bind(page.Shell);
+                VisualElement diagnosticsEntry = page.Scroll.Q("settings-open-diagnostics");
+                yield return Reach(diagnosticsEntry);
+                Tap(diagnosticsEntry);
+                yield return Reach(page.ExportDiagnosticsAction.Root);
+                Tap(page.ExportDiagnosticsAction.Root);
+                yield return Until(() => page.DiagnosticsResultActive, "diagnostic export completion");
+                yield return Reach(page.DiagnosticsDoneAction.Root);
+                Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.diagnostics.result.title")));
+                Assert.That(page.DiagnosticsResultHeading.text,
+                    Is.EqualTo(CardUiText.Get("settings.diagnostics.result.heading")));
+                Assert.That(page.DiagnosticsResultBody.text, Is.EqualTo(CardUiText.Get("settings.diagnostics.result.body")));
+                Assert.That(page.DiagnosticsResultBody.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
+                AssertNoSentinel(page.Document.rootVisualElement);
+                Tap(page.DiagnosticsDoneAction.Root);
+                yield return Reach(page.ExportDiagnosticsAction.Root);
+                Tap(page.ExportDiagnosticsAction.Root);
+                yield return Until(() => page.DiagnosticsResultActive, "repeat diagnostic export");
+                Assert.That(Invoke<bool>(controller, "TryHandleBack"), Is.True);
+                yield return Reach(page.ExportDiagnosticsAction.Root);
+                Assert.That(page.DiagnosticsResultActive, Is.False);
+                Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.diagnostics.title")));
+                ReleaseViewport();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Gacha_CatalogFailure_SettingsAndBack_ActuallyReturnToFailedSource() =>
             FailureRoundTrip("003_GachaScene", "GachaViewController", MobileDestination.Gacha, "gacha-error-panel", "ja");
 

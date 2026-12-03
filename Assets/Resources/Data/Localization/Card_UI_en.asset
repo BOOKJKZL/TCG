@@ -1653,6 +1653,22 @@ MonoBehaviour:
     m_Localized: "Card images for this collection are unavailable on this device."
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445933
+    m_Localized: "Export complete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445934
+    m_Localized: "Diagnostics exported"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445935
+    m_Localized: "Saved to the location you chose. This file helps troubleshoot issues and cannot restore your collection."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445936
+    m_Localized: "Done"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

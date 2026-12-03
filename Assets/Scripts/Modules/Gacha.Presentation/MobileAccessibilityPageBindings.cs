@@ -168,6 +168,9 @@ namespace Gacha.Presentation
             binding.Action("diagnostics/export", page.ExportDiagnosticsAction);
             binding.Action("diagnostics/clear", page.ClearDiagnosticsAction);
             binding.Text("diagnostics/status", page.DiagnosticsStatus);
+            binding.Text("diagnostics/result-heading", page.DiagnosticsResultHeading, true);
+            binding.Text("diagnostics/result-body", page.DiagnosticsResultBody);
+            binding.Action("diagnostics/result-done", page.DiagnosticsDoneAction);
             binding.Text("account/title", page.AccountTitle, true);
             binding.Text("account/description", page.AccountDescription);
             binding.Text("account/status", page.IdentityStatus);

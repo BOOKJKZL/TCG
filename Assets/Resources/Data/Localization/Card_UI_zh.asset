@@ -1644,6 +1644,22 @@ MonoBehaviour:
     m_Localized: "这份收藏的卡图在本机暂不可用。"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445933
+    m_Localized: "导出完成"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445934
+    m_Localized: "诊断资料已导出"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445935
+    m_Localized: "已保存到你选择的位置。这份资料用于排查问题，不能用于恢复收藏。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445936
+    m_Localized: "完成"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

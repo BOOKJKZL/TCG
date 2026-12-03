@@ -556,7 +556,7 @@ public sealed class MainMenuBackController : MonoBehaviour
 
     private void ExportDiagnostics()
     {
-        if (busy || !DiagnosticsAvailable())
+        if (busy || presenter.DiagnosticsResultActive || !DiagnosticsAvailable())
             return;
         int generation = BeginBusy(presenter.ExportDiagnosticsAction);
         try
@@ -564,14 +564,15 @@ public sealed class MainMenuBackController : MonoBehaviour
             pickerRequestActive = true;
             Action<MobileSettingsOperationResult> completed = result =>
             {
-                pickerRequestActive = false;
-                if (!CanComplete(generation))
+                if (!CanComplete(generation) || !busy)
                     return;
+                pickerRequestActive = false;
                 EndBusy(presenter.ExportDiagnosticsAction);
                 if (result != null && result.Succeeded)
                 {
                     diagnosticsStatusKey = "settings.diagnostics.status.exported_safe";
                     diagnosticsStatusError = false;
+                    presenter.ShowDiagnosticsResult();
                     UIFeedbackService.Play(FeedbackCue.Confirm);
                 }
                 else if (result != null && result.Cancelled)

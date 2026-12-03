@@ -1662,6 +1662,22 @@ MonoBehaviour:
     m_Localized: "このコレクションのカード画像はこの端末では利用できません。"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445933
+    m_Localized: "エクスポート完了"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445934
+    m_Localized: "診断ログを書き出しました"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445935
+    m_Localized: "選んだ場所に保存しました。このファイルは問題の調査用です。コレクションの復元には使えません。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445936
+    m_Localized: "完了"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
