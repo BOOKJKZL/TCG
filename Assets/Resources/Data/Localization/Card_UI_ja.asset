@@ -1611,7 +1611,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445920
-    m_Localized: "\u5143\u306e\u30d5\u30a1\u30a4\u30eb\u3092\u4fdd\u7ba1\u3057\u3001\u5bfe\u5fdc\u3057\u3066\u3044\u308b\u30d0\u30c3\u30af\u30a2\u30c3\u30d7\u3092\u9078\u3073\u76f4\u3057\u3066\u304f\u3060\u3055\u3044\u3002"
+    m_Localized: "元のファイルを保管し、読み込めるバックアップを選び直してください。現在のコレクションは変更されていません。"
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445921
@@ -1640,6 +1640,26 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 174172389306445927
     m_Localized: "\u753b\u9762\u8868\u793a {0} \u00b7 \u30ab\u30fc\u30c9\u30c7\u30fc\u30bf {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445928
+    m_Localized: "現在のコレクションを先に書き出す"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445929
+    m_Localized: "復元するとこの端末のコレクションが置き換わります。先に別のコピーを書き出せます。復元の確定時にも保護用のバックアップを作成します。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445930
+    m_Localized: "現在のコレクションを書き出しました。復元用に選んでいたバックアップは引き続き確認できます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445931
+    m_Localized: "プレビューを見ても現在のコレクションは変更されません。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445932
+    m_Localized: "このコレクションのカード画像はこの端末では利用できません。"
     m_Metadata:
       m_Items: []
   references:

@@ -1607,6 +1607,26 @@ MonoBehaviour:
     m_Key: settings.recovery.page.preview_languages
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445928
+    m_Key: settings.recovery.action.export_current
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445929
+    m_Key: settings.recovery.confirm.body_with_export
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445930
+    m_Key: settings.recovery.status.exported_current
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445931
+    m_Key: settings.recovery.page.preview_unchanged
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445932
+    m_Key: settings.recovery.page.restored_art_unavailable
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

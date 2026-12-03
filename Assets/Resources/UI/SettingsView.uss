@@ -170,7 +170,7 @@
     align-items: center;
     margin-top: auto;
     margin-bottom: auto;
-    background-color: var(--ui-primary-soft);
+    background-color: var(--home-selected);
 }
 
 .settings-recovery-flow__check {
@@ -199,6 +199,83 @@
 .settings-recovery-flow__actions {
     flex-shrink: 0;
     margin-top: auto;
+}
+
+.settings-recovery-flow .mobile-action--primary,
+.settings-recovery-flow.is-complete .settings-recovery-flow__return .mobile-action,
+.settings-recovery-preview-active #mobile-confirmation .mobile-action--danger {
+    border-color: var(--home-accent);
+    background-color: var(--home-accent);
+}
+
+.settings-recovery-flow .mobile-action--primary .mobile-action__label,
+.settings-recovery-flow.is-complete .settings-recovery-flow__return .mobile-action__label,
+.settings-recovery-preview-active #mobile-confirmation .mobile-action--danger .mobile-action__label {
+    color: white;
+}
+
+.settings-recovery-preview-active #confirmation-alternative {
+    border-color: var(--home-empty-border);
+    background-color: var(--home-selected);
+}
+
+.settings-recovery-preview-active #confirmation-alternative .mobile-action__label {
+    color: var(--home-accent-ink);
+}
+
+.settings-recovery-preview__field {
+    margin-top: 0;
+    padding: 7px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--home-card-border);
+}
+
+.settings-recovery-preview__safety {
+    margin-top: 10px;
+    padding: 10px;
+    background-color: var(--home-selected);
+    color: var(--home-accent-ink);
+    border-radius: 10px;
+}
+
+.settings-recovery-artwork {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 12px;
+}
+
+.settings-recovery-artwork .async-card-image {
+    width: 31%;
+    max-width: 160px;
+    height: 154px;
+    justify-content: center;
+    margin: 0 4px;
+    border-radius: 8px;
+    background-color: var(--home-canvas);
+}
+
+.settings-recovery-artwork .async-card-image__art {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.settings-recovery-artwork__fallback {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.settings-recovery-artwork .is-ready .settings-recovery-artwork__fallback {
+    display: none;
+}
+
+.settings-recovery-artwork-status {
+    -unity-text-align: upper-center;
 }
 
 .settings-row {

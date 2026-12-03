@@ -326,10 +326,40 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
                 Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.True);
-                Assert.That(page.RecoveryPreview.text, Does.Contain(CardUiText.Get("language.ja")));
-                Assert.That(page.RecoveryPreview.text, Does.Contain(CardUiText.Get("language.zh")));
-                Assert.That(page.RecoveryPreview.text, Does.Not.Contain("zh-cn"));
+                Assert.That(page.RecoveryPreviewLanguages.text, Does.Contain(CardUiText.Get("language.ja")));
+                Assert.That(page.RecoveryPreviewLanguages.text, Does.Contain(CardUiText.Get("language.zh")));
+                Assert.That(page.RecoveryPreviewLanguages.text, Does.Not.Contain("zh-cn"));
+                Assert.That(page.RecoveryPreviewUnchanged.text,
+                    Is.EqualTo(CardUiText.Get("settings.recovery.page.preview_unchanged")));
                 AssertPlayerTextDoesNotContain(page, secret);
+
+                yield return ScrollToAndTap(page, page.ConfirmImportAction);
+                Assert.That(page.Confirmation.IsVisible, Is.True);
+                Assert.That(page.Confirmation.Alternative.Label.text,
+                    Is.EqualTo(CardUiText.Get("settings.recovery.action.export_current")));
+                Tap(page.Confirmation.Alternative);
+                Tap(page.Confirmation.Alternative);
+                Assert.That(exportCalls, Is.EqualTo(4), "The optional export must be one-shot.");
+                Assert.That(restoreCalls, Is.Zero);
+                exportCompletion(new MobileSettingsOperationResult(true, path: secret));
+                yield return null;
+                Assert.That(page.RecoveryFlowStatus.text,
+                    Is.EqualTo(CardUiText.Get("settings.recovery.status.exported_current")));
+                Assert.That(page.Confirmation.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(controller.GetType().GetProperty("HasPendingImport")?.GetValue(controller), Is.True);
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
+                AssertPlayerTextDoesNotContain(page, secret);
+
+                yield return ScrollToAndTap(page, page.ConfirmImportAction);
+                Tap(page.Confirmation.Alternative);
+                Assert.That(exportCalls, Is.EqualTo(5));
+                exportCompletion(new MobileSettingsOperationResult(false, cancelled: true));
+                yield return null;
+                Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
+                Assert.That(page.RecoveryFlowStatus.text,
+                    Is.EqualTo(CardUiText.Get("settings.recovery.status.cancelled")));
+                Assert.That(page.Confirmation.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(restoreCalls, Is.Zero);
 
                 yield return ScrollToAndTap(page, page.ConfirmImportAction);
                 Assert.That(page.Confirmation.IsVisible, Is.True);
@@ -378,6 +408,7 @@ namespace Gacha.Tests.PlayMode
 
                 yield return ScrollToAndTap(page, page.ClearDiagnosticsAction);
                 Assert.That(page.Confirmation.IsVisible, Is.True);
+                Assert.That(page.Confirmation.AlternativeSlot.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 SendKeyboardActivate(page.Confirmation.Cancel.Root);
                 yield return WaitFor(() =>
                     page.Confirmation.Root.resolvedStyle.display == DisplayStyle.None);

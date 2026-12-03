@@ -1009,6 +1009,7 @@ namespace Gacha.Presentation
     {
         private Action confirmed;
         private Action cancelled;
+        private Action selectedAlternative;
 
         public MobileConfirmationPresenter()
         {
@@ -1029,9 +1030,16 @@ namespace Gacha.Presentation
                 string.Empty,
                 CancelClicked,
                 MobileActionTone.Quiet);
+            Alternative = new MobileActionControl(
+                "confirmation-alternative",
+                string.Empty,
+                AlternativeClicked,
+                MobileActionTone.Standard);
             CancelSlot = AddActionSlot("confirmation-cancel-slot", Cancel);
             ConfirmSlot = AddActionSlot("confirmation-confirm-slot", Confirm);
             DangerConfirmSlot = AddActionSlot("confirmation-danger-confirm-slot", DangerConfirm);
+            AlternativeSlot = AddActionSlot("confirmation-alternative-slot", Alternative);
+            AlternativeSlot.style.display = DisplayStyle.None;
             Sheet.DismissRequested += CancelClicked;
         }
 
@@ -1039,9 +1047,11 @@ namespace Gacha.Presentation
         public MobileActionControl Confirm { get; }
         public MobileActionControl DangerConfirm { get; }
         public MobileActionControl Cancel { get; }
+        public MobileActionControl Alternative { get; }
         public VisualElement ConfirmSlot { get; }
         public VisualElement DangerConfirmSlot { get; }
         public VisualElement CancelSlot { get; }
+        public VisualElement AlternativeSlot { get; }
         public VisualElement Root => Sheet.Root;
         public bool IsVisible => Sheet.IsVisible;
 
@@ -1052,19 +1062,39 @@ namespace Gacha.Presentation
             string cancelLabel,
             Action onConfirmed,
             Action onCancelled = null,
-            bool destructive = true)
+            bool destructive = true,
+            string alternativeLabel = null,
+            Action onAlternative = null)
         {
             confirmed = onConfirmed;
             cancelled = onCancelled;
+            selectedAlternative = onAlternative;
             Confirm.SetLabel(confirmLabel);
             DangerConfirm.SetLabel(confirmLabel);
             Cancel.SetLabel(cancelLabel);
+            Alternative.SetLabel(alternativeLabel ?? string.Empty);
             ConfirmSlot.style.display = destructive ? DisplayStyle.None : DisplayStyle.Flex;
             DangerConfirmSlot.style.display = destructive ? DisplayStyle.Flex : DisplayStyle.None;
+            AlternativeSlot.style.display = onAlternative == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (onAlternative == null)
+                CancelSlot.SendToBack();
+            else
+                CancelSlot.BringToFront();
             Sheet.Show(title, body);
         }
 
-        public void Hide() => Sheet.Hide();
+        public void Hide() => Close(immediately: false);
+
+        private void Close(bool immediately)
+        {
+            confirmed = null;
+            cancelled = null;
+            selectedAlternative = null;
+            if (immediately)
+                Sheet.HideImmediately();
+            else
+                Sheet.Hide();
+        }
 
         public bool TryCancel()
         {
@@ -1080,27 +1110,34 @@ namespace Gacha.Presentation
             Confirm.Dispose();
             DangerConfirm.Dispose();
             Cancel.Dispose();
+            Alternative.Dispose();
             Sheet.Dispose();
             confirmed = null;
             cancelled = null;
+            selectedAlternative = null;
         }
 
         private void ConfirmClicked()
         {
             Action callback = confirmed;
-            confirmed = null;
-            cancelled = null;
-            Sheet.Hide();
+            Hide();
             callback?.Invoke();
         }
 
         private void CancelClicked()
         {
             Action callback = cancelled;
-            confirmed = null;
-            cancelled = null;
-            Sheet.Hide();
+            Hide();
             callback?.Invoke();
+        }
+
+        private void AlternativeClicked()
+        {
+            Action callback = selectedAlternative;
+            if (callback == null)
+                return;
+            Close(immediately: true);
+            callback.Invoke();
         }
 
         private VisualElement AddActionSlot(string name, MobileActionControl action)

@@ -294,14 +294,17 @@ namespace Gacha.Tests.PlayMode
                 Tap(page.RetryImportAction.Root);
                 yield return Until(() => Property<bool>(controller, "HasPendingImport"), "recovery preview");
                 Assert.That(page.RecoveryPage, Is.EqualTo(MobileSettingsRecoveryPage.Preview));
-                Assert.That(page.RecoveryPreview.text, Does.Contain("999999"));
-                Assert.That(page.RecoveryPreview.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
+                Assert.That(page.RecoveryPreviewCards.text, Does.Contain("999999"));
+                Assert.That(page.RecoveryPreviewCards.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
+                Assert.That(page.RecoveryPreviewUnchanged.text,
+                    Is.EqualTo(CardUiText.Get("settings.recovery.page.preview_unchanged")));
                 yield return Reach(page.ConfirmImportAction.Root);
                 Tap(page.ConfirmImportAction.Root);
                 yield return Settle();
                 Assert.That(page.Confirmation.IsVisible, Is.True);
                 Assert.That(page.Confirmation.Sheet.Body.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
                 yield return Reach(page.Confirmation.DangerConfirm.Root);
+                yield return Reach(page.Confirmation.Alternative.Root);
                 yield return Reach(page.Confirmation.Cancel.Root);
                 Tap(page.Confirmation.Cancel.Root);
                 Assert.That(restores, Is.Zero);

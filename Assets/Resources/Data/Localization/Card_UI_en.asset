@@ -1602,7 +1602,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445920
-    m_Localized: "Keep the original file. Choose a supported backup to try again."
+    m_Localized: "Keep the original file and choose a backup this game can read. Your collection is unchanged."
     m_Metadata:
       m_Items: []
   - m_Id: 174172389306445921
@@ -1631,6 +1631,26 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 174172389306445927
     m_Localized: "Interface {0} · Card content {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445928
+    m_Localized: "Export current collection first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445929
+    m_Localized: "Restoring replaces the collection on this device. You can export a separate copy first. Confirming still creates a safety backup."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445930
+    m_Localized: "Current collection exported. The backup you selected for restore is still ready to review."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445931
+    m_Localized: "This preview leaves your current collection unchanged."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445932
+    m_Localized: "Card images for this collection are unavailable on this device."
     m_Metadata:
       m_Items: []
   references:

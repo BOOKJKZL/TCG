@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Gacha.Application;
+using Gacha.Domain;
 using Gacha.Presentation;
 using UnityEngine;
 using UnityEngine.Localization;
@@ -278,9 +280,11 @@ public sealed class MainMenuBackController : MonoBehaviour
         RefreshAll();
     }
 
-    private void ExportSave()
+    private void ExportSave() => ExportRecoverySave(keepImportPreview: false);
+
+    private void ExportRecoverySave(bool keepImportPreview)
     {
-        if (busy)
+        if (busy || (keepImportPreview && !HasPendingImport))
             return;
         UnityPlayerRecoveryTarget target = null;
         if (operationOverridesForTests == null && !TryCreateRecoveryTarget(out target))
@@ -290,7 +294,8 @@ public sealed class MainMenuBackController : MonoBehaviour
             SetRecoveryUnavailable();
             return;
         }
-        int generation = BeginBusy(presenter.ExportAction);
+        MobileActionControl source = keepImportPreview ? presenter.ConfirmImportAction : presenter.ExportAction;
+        int generation = BeginBusy(source);
         try
         {
             pickerRequestActive = true;
@@ -299,13 +304,16 @@ public sealed class MainMenuBackController : MonoBehaviour
                 pickerRequestActive = false;
                 if (!CanComplete(generation))
                     return;
-                EndBusy(presenter.ExportAction);
+                EndBusy(source);
                 if (result != null && result.Succeeded)
                 {
                     Debug.Log("Recovery export completed through the document picker.");
-                    recoveryStatusKey = "settings.recovery.status.exported_safe";
+                    recoveryStatusKey = keepImportPreview
+                        ? "settings.recovery.status.exported_current"
+                        : "settings.recovery.status.exported_safe";
                     recoveryStatusError = false;
-                    presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Exported);
+                    if (!keepImportPreview)
+                        presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Exported);
                     UIFeedbackService.Play(FeedbackCue.Confirm);
                 }
                 else if (result != null && result.Cancelled)
@@ -320,6 +328,8 @@ public sealed class MainMenuBackController : MonoBehaviour
                     SetRecoveryFailure();
                 }
                 RefreshAll();
+                if (keepImportPreview)
+                    presenter.RestoreRecoveryConfirmFocus();
             };
             if (operationOverridesForTests?.ExportRecovery != null)
             {
@@ -339,9 +349,11 @@ public sealed class MainMenuBackController : MonoBehaviour
         {
             pickerRequestActive = false;
             Debug.LogWarning("Recovery export failed: " + exception);
-            EndBusy(presenter.ExportAction);
+            EndBusy(source);
             SetRecoveryFailure();
             RefreshAll();
+            if (keepImportPreview)
+                presenter.RestoreRecoveryConfirmFocus();
         }
     }
 
@@ -444,16 +456,18 @@ public sealed class MainMenuBackController : MonoBehaviour
         if (busy || !HasPendingImport || string.IsNullOrWhiteSpace(pendingImportPath))
             return;
         confirmationTitleKey = "settings.recovery.confirm.title";
-        confirmationBodyKey = "settings.recovery.confirm.body";
+        confirmationBodyKey = "settings.recovery.confirm.body_with_export";
         confirmationActionKey = "settings.recovery.action.confirm";
         presenter.Confirmation.Show(
-            CardUiText.Get("settings.recovery.confirm.title"),
-            CardUiText.Get("settings.recovery.confirm.body"),
-            CardUiText.Get("settings.recovery.action.confirm"),
+            CardUiText.Get(confirmationTitleKey),
+            CardUiText.Get(confirmationBodyKey),
+            CardUiText.Get(confirmationActionKey),
             CardUiText.Get("common.action.cancel"),
             () => ConfirmImport(),
             null,
-            true);
+            destructive: true,
+            alternativeLabel: CardUiText.Get("settings.recovery.action.export_current"),
+            onAlternative: () => ExportRecoverySave(keepImportPreview: true));
     }
 
     public bool ConfirmImport()
@@ -496,6 +510,7 @@ public sealed class MainMenuBackController : MonoBehaviour
             recoveryStatusError = false;
             EndBusy(presenter.ConfirmImportAction);
             presenter.ShowRecoveryPage(MobileSettingsRecoveryPage.Restored);
+            ShowRestoredCardArtwork();
             UIFeedbackService.Play(FeedbackCue.CollectionNew, true);
             if (CloudSaveServiceWrapper.IsReady && Inventory.Instance != null)
                 _ = CloudSaveServiceWrapper.SaveInventoryAsync(Inventory.Instance.Data);
@@ -510,6 +525,33 @@ public sealed class MainMenuBackController : MonoBehaviour
             RefreshAll();
             return false;
         }
+    }
+
+    private void ShowRestoredCardArtwork()
+    {
+        try
+        {
+            var catalog = ApplicationServices.Catalog?.Catalog;
+            var cards = Inventory.Instance?.Data?.Cards;
+            var images = ApplicationServices.Images;
+            if (catalog != null && cards != null && images != null)
+            {
+                PrintingDefinition[] examples = cards.Where(pair => pair.Value > 0)
+                    .Select(pair => catalog.Printings.TryGetValue(pair.Key, out var printing) ? printing : null)
+                    .Where(printing => printing != null)
+                    .OrderBy(printing => string.IsNullOrWhiteSpace(printing.ImageRelativePath))
+                    .ThenBy(printing => printing.Id, StringComparer.Ordinal)
+                    .Take(3)
+                    .ToArray();
+                presenter.ShowRestoredArtwork(images, examples);
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Could not display artwork for restored cards: " + exception.GetType().Name);
+        }
+        presenter.ShowRestoredArtwork(null, Array.Empty<PrintingDefinition>());
     }
 
     private void ExportDiagnostics()
@@ -839,13 +881,12 @@ public sealed class MainMenuBackController : MonoBehaviour
         presenter.SetStatus(presenter.LanguageStatus, LanguageStatusText(), languageStatusError);
         presenter.SetStatus(presenter.ExperienceStatus, CardUiText.Get(experienceStatusKey), experienceStatusError);
         presenter.SetStatus(presenter.DownloadStatus, CardUiText.Get(downloadStatusKey), downloadStatusError);
-        presenter.SetRecoveryPreview(pendingPreviewOverride != null
-            ? FormatRecoveryPreview(pendingPreviewOverride)
-            : pendingPreview == null ? null : FormatRecoveryPreview(pendingPreview));
+        presenter.SetRecoveryPreview(pendingPreviewOverride ?? ToSettingsRecoveryPreview(pendingPreview));
         presenter.SetStatus(presenter.RecoveryStatus, CardUiText.Get(recoveryStatusKey), recoveryStatusError);
-        presenter.SetRecoveryPreviewError(recoveryStatusError && presenter.RecoveryPage == MobileSettingsRecoveryPage.Preview
-            ? CardUiText.Get(recoveryStatusKey)
-            : null);
+        bool showPreviewFeedback = presenter.RecoveryPage == MobileSettingsRecoveryPage.Preview &&
+            recoveryStatusKey != "settings.recovery.status.preview_ready";
+        presenter.SetRecoveryPreviewFeedback(
+            showPreviewFeedback ? CardUiText.Get(recoveryStatusKey) : null, recoveryStatusError);
         MobileSettingsDiagnosticsData diagnosticStatus = GetDiagnosticsStatus();
         presenter.SetDiagnosticsSummary(
             FormatDiagnosticsSummary(diagnosticStatus),
@@ -1136,8 +1177,8 @@ public sealed class MainMenuBackController : MonoBehaviour
         recovery.Export(path, target.Capture(), RecoveryInstallIdentity.GetOrCreate());
     }
 
-    private static string FormatRecoveryPreview(InventoryRecoveryPreview preview) =>
-        FormatRecoveryPreview(
+    private static MobileSettingsRecoveryPreviewData ToSettingsRecoveryPreview(InventoryRecoveryPreview preview) =>
+        preview == null ? null : new MobileSettingsRecoveryPreviewData(
             preview.CreatedAtUtc,
             preview.DistinctPrintingCount,
             preview.TotalCardCount,
@@ -1145,25 +1186,6 @@ public sealed class MainMenuBackController : MonoBehaviour
             preview.HistoryCount,
             preview.UiLanguageId,
             preview.ContentLanguageId);
-
-    private static string FormatRecoveryPreview(MobileSettingsRecoveryPreviewData preview) =>
-        FormatRecoveryPreview(
-            preview.CreatedAtUtc,
-            preview.DistinctPrintings,
-            preview.TotalCards,
-            preview.TotalProducts,
-            preview.HistoryCount,
-            preview.UiLanguageId,
-            preview.ContentLanguageId);
-
-    private static string FormatRecoveryPreview(DateTime createdAtUtc, int printings, long cards, long packs,
-        int openings, string uiLanguageId, string cardLanguageId) =>
-        string.Join("\n",
-            CardUiText.Format("settings.recovery.page.preview_date", createdAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")),
-            CardUiText.Format("settings.recovery.page.preview_cards", printings, cards),
-            CardUiText.Format("settings.recovery.page.preview_history", packs, openings),
-            CardUiText.Format("settings.recovery.page.preview_languages", CardUiText.LanguageName(uiLanguageId),
-                CardUiText.LanguageName(cardLanguageId)));
 
     private static string FormatDiagnosticsSummary(MobileSettingsDiagnosticsData status) =>
         CardUiText.Format(

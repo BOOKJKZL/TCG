@@ -67,6 +67,7 @@ namespace Gacha.Presentation
             Text("body", confirmation.Sheet.Body);
             Action("confirm", confirmation.Confirm);
             Action("confirm-danger", confirmation.DangerConfirm);
+            Action("alternative", confirmation.Alternative);
             Action("cancel", confirmation.Cancel);
         }
 
@@ -147,12 +148,17 @@ namespace Gacha.Presentation
             binding.Text("recovery/description", page.RecoveryDescription);
             binding.Action("recovery/export", page.ExportAction);
             binding.Action("recovery/import", page.ImportAction);
-            binding.Text("recovery/preview", page.RecoveryPreview);
+            binding.Text("recovery/preview-date", page.RecoveryPreviewDate);
+            binding.Text("recovery/preview-cards", page.RecoveryPreviewCards);
+            binding.Text("recovery/preview-history", page.RecoveryPreviewHistory);
+            binding.Text("recovery/preview-languages", page.RecoveryPreviewLanguages);
+            binding.Text("recovery/preview-unchanged", page.RecoveryPreviewUnchanged);
             binding.Action("recovery/confirm", page.ConfirmImportAction);
             binding.Text("recovery/status", page.RecoveryStatus);
             binding.Text("recovery/flow-title", page.RecoveryFlowTitle, true);
             binding.Text("recovery/flow-body", page.RecoveryFlowBody);
             binding.Text("recovery/flow-status", page.RecoveryFlowStatus);
+            binding.Text("recovery/artwork-status", page.RecoveryArtworkStatus);
             binding.Action("recovery/retry", page.RetryImportAction);
             binding.Action("recovery/return", page.RecoveryFlowBackAction);
             binding.Text("diagnostics/title", page.DiagnosticsTitle, true);

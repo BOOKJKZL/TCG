@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Gacha.Application;
+using Gacha.Domain;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -242,6 +244,9 @@ namespace Gacha.Presentation
         private readonly SettingsSection accountSection;
         private readonly VisualElement recoveryTools;
         private readonly VisualElement recoveryFlow;
+        private readonly VisualElement recoveryArtwork;
+        private readonly List<AsyncCardImageView> recoveryCardImages = new List<AsyncCardImageView>();
+        private CardTextureCache recoveryTextureCache;
         private SettingsSection activeSection;
         private MobileSettingsIdentityState identityState;
         private readonly MobileActionControl[] settingActions;
@@ -303,6 +308,7 @@ namespace Gacha.Presentation
             hub = RequiredElement("settings-hub");
             recoveryTools = RequiredElement("settings-recovery-tools");
             recoveryFlow = RequiredElement("settings-recovery-flow");
+            recoveryArtwork = RequiredElement("settings-recovery-artwork");
             Scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnRecoveryViewportChanged);
             experienceGroup = RequiredLabel("settings-group-experience");
             contentGroup = RequiredLabel("settings-group-content");
@@ -391,7 +397,13 @@ namespace Gacha.Presentation
             DownloadStatus = RequiredLabel("settings-download-status");
             RecoveryTitle = RequiredLabel("settings-recovery-title");
             RecoveryDescription = RequiredLabel("settings-recovery-description");
-            RecoveryPreview = RequiredLabel("settings-recovery-preview");
+            RecoveryPreview = RequiredElement("settings-recovery-preview");
+            RecoveryPreviewDate = RequiredLabel("settings-recovery-preview-date");
+            RecoveryPreviewCards = RequiredLabel("settings-recovery-preview-cards");
+            RecoveryPreviewHistory = RequiredLabel("settings-recovery-preview-history");
+            RecoveryPreviewLanguages = RequiredLabel("settings-recovery-preview-languages");
+            RecoveryPreviewUnchanged = RequiredLabel("settings-recovery-preview-unchanged");
+            RecoveryArtworkStatus = RequiredLabel("settings-recovery-artwork-status");
             RecoveryStatus = RequiredLabel("settings-recovery-status");
             RecoveryFlowTitle = RequiredLabel("settings-recovery-flow-title");
             RecoveryFlowBody = RequiredLabel("settings-recovery-flow-body");
@@ -458,7 +470,13 @@ namespace Gacha.Presentation
         public Label DownloadStatus { get; }
         public Label RecoveryTitle { get; }
         public Label RecoveryDescription { get; }
-        public Label RecoveryPreview { get; }
+        public VisualElement RecoveryPreview { get; }
+        public Label RecoveryPreviewDate { get; }
+        public Label RecoveryPreviewCards { get; }
+        public Label RecoveryPreviewHistory { get; }
+        public Label RecoveryPreviewLanguages { get; }
+        public Label RecoveryPreviewUnchanged { get; }
+        public Label RecoveryArtworkStatus { get; }
         public Label RecoveryFlowTitle { get; }
         public Label RecoveryFlowBody { get; }
         public Label RecoveryFlowStatus { get; }
@@ -571,16 +589,78 @@ namespace Gacha.Presentation
             target.EnableInClassList("is-error", error);
         }
 
-        public void SetRecoveryPreview(string text)
+        public void SetRecoveryPreview(MobileSettingsRecoveryPreviewData preview)
         {
-            RecoveryPreview.text = text ?? string.Empty;
-            RecoveryPreview.EnableInClassList("is-hidden", string.IsNullOrWhiteSpace(text));
+            RecoveryPreview.EnableInClassList("is-hidden", preview == null);
+            if (preview == null)
+                return;
+            RecoveryPreviewDate.text = CardUiText.Format("settings.recovery.page.preview_date",
+                preview.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+            RecoveryPreviewCards.text = CardUiText.Format("settings.recovery.page.preview_cards",
+                preview.DistinctPrintings, preview.TotalCards);
+            RecoveryPreviewHistory.text = CardUiText.Format("settings.recovery.page.preview_history",
+                preview.TotalProducts, preview.HistoryCount);
+            RecoveryPreviewLanguages.text = CardUiText.Format("settings.recovery.page.preview_languages",
+                CardUiText.LanguageName(preview.UiLanguageId), CardUiText.LanguageName(preview.ContentLanguageId));
+            RecoveryPreviewUnchanged.text = CardUiText.Get("settings.recovery.page.preview_unchanged");
         }
 
-        public void SetRecoveryPreviewError(string text)
+        public void SetRecoveryPreviewFeedback(string text, bool error)
         {
-            SetStatus(RecoveryFlowStatus, text ?? string.Empty, true);
+            SetStatus(RecoveryFlowStatus, text ?? string.Empty, error);
             RecoveryFlowStatus.EnableInClassList("is-hidden", string.IsNullOrEmpty(text));
+        }
+
+        public void RestoreRecoveryConfirmFocus()
+        {
+            Scroll.schedule.Execute(() =>
+            {
+                if (disposed || !RecoveryFlowActive || RecoveryPage != MobileSettingsRecoveryPage.Preview ||
+                    Confirmation.IsVisible)
+                    return;
+                Scroll.ScrollTo(ConfirmImportAction.Root);
+                ConfirmImportAction.Root.Focus();
+                MobileAccessibility.RequestFocus("settings/recovery/confirm");
+            }).StartingIn(32);
+        }
+
+        public void ShowRestoredArtwork(IContentImageSource source, IReadOnlyList<PrintingDefinition> printings)
+        {
+            ClearRestoredArtwork();
+            if (source == null || printings.Count == 0)
+            {
+                RecoveryArtworkStatus.EnableInClassList("is-hidden", false);
+                return;
+            }
+            recoveryTextureCache = new CardTextureCache(source, 3);
+            foreach (PrintingDefinition printing in printings)
+            {
+                var preview = new AsyncCardImageView(recoveryTextureCache, decorative: true);
+                var name = new Label(printing.GetDisplayName(printing.Identity.LanguageId)) { pickingMode = PickingMode.Ignore };
+                name.AddToClassList("settings-card__description");
+                name.AddToClassList("settings-recovery-artwork__fallback");
+                preview.Element.Add(name);
+                recoveryCardImages.Add(preview);
+                recoveryArtwork.Add(preview.Element);
+                typography.RegisterSubtree(preview.Element);
+                preview.Bind(printing);
+            }
+            recoveryArtwork.EnableInClassList("is-hidden", false);
+        }
+
+        private void ClearRestoredArtwork()
+        {
+            foreach (AsyncCardImageView preview in recoveryCardImages)
+            {
+                typography.UnregisterSubtree(preview.Element);
+                preview.Dispose();
+            }
+            recoveryCardImages.Clear();
+            recoveryArtwork.Clear();
+            recoveryArtwork.EnableInClassList("is-hidden", true);
+            RecoveryArtworkStatus.EnableInClassList("is-hidden", true);
+            recoveryTextureCache?.Dispose();
+            recoveryTextureCache = null;
         }
 
         public void ShowRecoveryPage(MobileSettingsRecoveryPage page)
@@ -589,6 +669,9 @@ namespace Gacha.Presentation
                 return;
             MobileSettingsRecoveryPage previous = RecoveryPage;
             RecoveryPage = page;
+            if (previous == MobileSettingsRecoveryPage.Restored)
+                ClearRestoredArtwork();
+            Shell.Root.EnableInClassList("settings-recovery-preview-active", page == MobileSettingsRecoveryPage.Preview);
             recoveryTools.EnableInClassList("is-hidden", page != MobileSettingsRecoveryPage.Tools);
             recoveryFlow.EnableInClassList("is-hidden", page == MobileSettingsRecoveryPage.Tools);
             recoveryFlow.EnableInClassList("is-complete",
@@ -653,6 +736,7 @@ namespace Gacha.Presentation
             string key = RecoveryPageKey();
             RecoveryFlowTitle.text = key == null ? string.Empty : CardUiText.Get(key + "_heading");
             RecoveryFlowBody.text = key == null ? string.Empty : CardUiText.Get(key + "_body");
+            RecoveryArtworkStatus.text = CardUiText.Get("settings.recovery.page.restored_art_unavailable");
             RecoveryFlowBackAction.SetLabel(CardUiText.Get(RecoveryPage == MobileSettingsRecoveryPage.Preview
                 ? "common.action.cancel" : "settings.recovery.page.return"));
         }
@@ -761,6 +845,7 @@ namespace Gacha.Presentation
             disposed = true;
             CardUiText.TextChanged -= RefreshCurrentText;
             Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnRecoveryViewportChanged);
+            ClearRestoredArtwork();
             accessibility?.Dispose();
             typography?.Dispose();
             VisualElement documentRoot = Document != null ? Document.rootVisualElement : null;
