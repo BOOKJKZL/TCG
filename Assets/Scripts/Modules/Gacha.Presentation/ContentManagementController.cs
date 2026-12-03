@@ -551,14 +551,42 @@ namespace Gacha.Presentation
 
         public bool RetryFailedQueueItems()
         {
-            if (installQueue == null || queueSnapshot?.FailedCount <= 0 ||
-                !PrepareBatchDownload())
+            ContentPackageInstallQueue queue = installQueue;
+            string[] failedIds = FailedQueuePackageIds();
+            ContentPackageSelectionSummary summary = SummarizeQueueRetry(failedIds);
+            if (queue == null || summary == null || downloadPolicy == null)
+                return false;
+
+            ContentDownloadPreflightResult result = downloadPolicy.Evaluate(summary);
+            if (result.Status != ContentDownloadPreflightStatus.CellularConfirmationRequired)
+                return StartFailedQueueRetry(queue, failedIds, result);
+            if (confirmationPresenter == null || confirmationPresenter.IsVisible)
+                return false;
+
+            ShowDownloadConfirmation(summary, result, failedIds, () =>
+            {
+                if (!ReferenceEquals(installQueue, queue))
+                    return;
+                string[] remainingFailedIds = FailedQueuePackageIds().Where(failedIds.Contains).ToArray();
+                ContentPackageSelectionSummary current = SummarizeQueueRetry(remainingFailedIds);
+                if (current != null && StartFailedQueueRetry(queue, remainingFailedIds, downloadPolicy.Evaluate(current, true)))
+                    UIFeedbackService.Play(FeedbackCue.ButtonClick);
+            });
+            UIFeedbackService.Play(FeedbackCue.Confirm);
+            return false;
+        }
+
+        private bool StartFailedQueueRetry(
+            ContentPackageInstallQueue queue,
+            string[] failedIds,
+            ContentDownloadPreflightResult result)
+        {
+            if (!result.CanStart)
                 return false;
             queueCompletionNotified = false;
             mobileAuthorizedForBatch =
-                downloadPreflight?.NetworkType == ContentNetworkType.MobileData;
-            _ = installQueue.RetryFailedAsync();
-            cellularConfirmationArmed = false;
+                result.NetworkType == ContentNetworkType.MobileData;
+            _ = queue.RetryFailedAsync(failedIds);
             return true;
         }
 
@@ -1472,10 +1500,14 @@ namespace Gacha.Presentation
                 ? "content.action.confirm_cellular"
                 : "content.action.download_selected"));
             ConfigureGlobalAction(downloadSelectedAction, canAttemptDownload);
+            ContentPackageSelectionSummary retrySummary = SummarizeQueueRetry(FailedQueuePackageIds());
+            ContentDownloadPreflightResult retryPreflight = retrySummary == null ? null : downloadPolicy?.Evaluate(retrySummary);
+            bool canRetry = retryPreflight?.CanStart == true ||
+                            retryPreflight?.Status == ContentDownloadPreflightStatus.CellularConfirmationRequired;
             ConfigureQueueActions(
                 queueSnapshot?.RunningCount > 0,
                 queueSnapshot?.Paused == true && canAttemptDownload,
-                queueSnapshot?.FailedCount > 0 && canAttemptDownload,
+                canRetry,
                 queueSnapshot != null && queueSnapshot.Items.Count > 0 && !queueSnapshot.IsComplete);
 
             foreach (VisualElement element in packageList
@@ -1487,6 +1519,20 @@ namespace Gacha.Presentation
                 row.Selection.SetValueWithoutNotify(selected);
                 row.Root.EnableInClassList("is-selected", selected);
             }
+        }
+
+        private string[] FailedQueuePackageIds()
+        {
+            return queueSnapshot?.Items.Where(item => item.State == ContentPackageQueueItemState.Failed)
+                .Select(item => item.PackageId).ToArray() ?? Array.Empty<string>();
+        }
+
+        private ContentPackageSelectionSummary SummarizeQueueRetry(string[] failedIds)
+        {
+            if (catalog == null || failedIds.Length == 0)
+                return null;
+            ContentPackageSelectionSummary summary = ContentPackageLibrary.SummarizeSelection(catalog, failedIds, LookupInstalled);
+            return removingPackageIds.Overlaps(summary.PackageIds) ? null : summary;
         }
 
         private bool PrepareBatchDownload()

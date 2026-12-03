@@ -92,10 +92,17 @@
                 <ui:Label name="settings-diagnostics-status" class="settings-card__status" />
             </ui:VisualElement>
             <ui:VisualElement name="settings-diagnostics-result" class="settings-diagnostics-result is-hidden">
-                <ui:VisualElement class="settings-diagnostics-result__message">
-                    <ui:Label text="&#x2713;" class="settings-diagnostics-result__check" picking-mode="Ignore" />
-                    <ui:Label name="settings-diagnostics-result-heading" class="settings-card__title" />
-                    <ui:Label name="settings-diagnostics-result-body" class="settings-card__description" />
+                <ui:VisualElement class="settings-diagnostics-result__content">
+                    <ui:VisualElement class="settings-diagnostics-result__message">
+                        <ui:Label text="&#x2713;" class="settings-diagnostics-result__check" picking-mode="Ignore" />
+                        <ui:Label name="settings-diagnostics-result-heading" class="settings-card__title" />
+                        <ui:Label name="settings-diagnostics-result-body" class="settings-card__description" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="settings-diagnostics-artwork" class="settings-diagnostics-artwork" picking-mode="Ignore">
+                        <ui:VisualElement name="settings-diagnostics-card-left" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--left" picking-mode="Ignore" />
+                        <ui:VisualElement name="settings-diagnostics-card-right" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--right" picking-mode="Ignore" />
+                        <ui:VisualElement name="settings-diagnostics-card-center" class="settings-diagnostics-artwork__card settings-diagnostics-artwork__card--center" picking-mode="Ignore" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement name="settings-diagnostics-done-slot" class="settings-wide-action-slot settings-diagnostics-result__actions" />
             </ui:VisualElement>

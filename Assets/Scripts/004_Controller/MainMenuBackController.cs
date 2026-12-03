@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -572,7 +573,7 @@ public sealed class MainMenuBackController : MonoBehaviour
                 {
                     diagnosticsStatusKey = "settings.diagnostics.status.exported_safe";
                     diagnosticsStatusError = false;
-                    presenter.ShowDiagnosticsResult();
+                    ShowDiagnosticsExportResult();
                     UIFeedbackService.Play(FeedbackCue.Confirm);
                 }
                 else if (result != null && result.Cancelled)
@@ -611,6 +612,25 @@ public sealed class MainMenuBackController : MonoBehaviour
             SetDiagnosticsFailure();
             RefreshAll();
         }
+    }
+
+    private void ShowDiagnosticsExportResult()
+    {
+        UniversalCatalog catalog = ApplicationServices.Catalog?.Catalog;
+        IContentImageSource images = ApplicationServices.Images;
+        if (catalog == null || images == null)
+        {
+            presenter.ShowDiagnosticsResult(null, Array.Empty<PrintingDefinition>());
+            return;
+        }
+
+        string language = languages?.ContentLanguage?.ResolvedLanguageId;
+        var displayedItems = new HashSet<string>(StringComparer.Ordinal);
+        PrintingDefinition[] examples = catalog.Sets.Keys.OrderBy(id => id, StringComparer.Ordinal)
+            .SelectMany(id => catalog.GetPrintings(id, language))
+            .Where(printing => !string.IsNullOrWhiteSpace(printing.ImageRelativePath) && displayedItems.Add(printing.ItemId))
+            .Take(3).ToArray();
+        presenter.ShowDiagnosticsResult(images, examples);
     }
 
     private void RequestClearDiagnostics()

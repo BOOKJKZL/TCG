@@ -1180,6 +1180,79 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ContentScene_FailedQueueRetryUsesItsOwnPackagesAfterSelectionIsCleared()
+        {
+            var lifecycle = new Lifecycle();
+            var factory = new OperationFactory(lifecycle);
+            var network = new Network();
+            ContentManagementController.CatalogProviderOverride = new CatalogProvider(CreateCatalog(includeCardLanguages: true));
+            ContentManagementController.OperationFactoryOverride = factory;
+            ContentManagementController.LifecycleOverride = lifecycle;
+            ContentManagementController.DownloadPolicyOverride = Policy(network);
+            ContentManagementController.QueueStateStoreOverride = new QueueStateStore();
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
+                ContentManagementController controller =
+                    UnityEngine.Object.FindFirstObjectByType<ContentManagementController>();
+                yield return WaitFor(() => controller.IsReady, "catalog loaded");
+                controller.SelectAllFilteredPackages();
+                Assert.That(controller.StartSelectedPackages(), Is.True);
+                yield return WaitFor(() => controller.QueueSnapshot?.IsComplete == true, "first batch completed", 30f);
+                Assert.That(controller.QueueSnapshot.SucceededCount, Is.EqualTo(1));
+                Assert.That(controller.QueueSnapshot.FailedCount, Is.EqualTo(1));
+                Assert.That(controller.IsPackageInstalled(SuccessId), Is.True);
+                Assert.That(controller.IsPackageInstalled(RetryId), Is.False);
+                VisualElement root = controller.GetComponent<UIDocument>().rootVisualElement;
+                VisualElement retry = root.Q("queue-retry-button");
+                Assert.That(retry.parent.ClassListContains("is-visible"), Is.True);
+
+                controller.ClearPackageSelection();
+                Assert.That(controller.SelectedPackageCount, Is.Zero);
+                Assert.That(retry.parent.ClassListContains("is-visible"), Is.True,
+                    "Clearing the selection must not hide the failed batch's Retry action.");
+                Toggle installedSelection = root.Q("package-" + SuccessId)
+                    .Q<Toggle>(className: "content-package-row__selection");
+                installedSelection.value = true;
+                Assert.That(controller.SelectionSummary.DownloadBytes, Is.Zero);
+                Assert.That(retry.parent.ClassListContains("is-visible"), Is.True,
+                    "Selecting an installed package must not hide the failed batch's Retry action.");
+                controller.ClearPackageSelection();
+                network.Type = ContentNetworkType.Offline;
+                controller.RefreshDownloadNetworkState();
+                Assert.That(controller.RetryFailedQueueItems(), Is.False);
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+                network.Type = ContentNetworkType.MobileData;
+                controller.RefreshDownloadNetworkState();
+                Assert.That(controller.RetryFailedQueueItems(), Is.False);
+                var confirmation = GetPrivateField<MobileConfirmationPresenter>(controller, "confirmationPresenter");
+                Assert.That(confirmation.IsVisible, Is.True);
+                VisualElement details = root.Q("download-confirmation-details");
+                Assert.That(DownloadConfirmationText(details, "pack"), Does.EndWith(RetryId).And.Not.Contain(SuccessId));
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+                Assert.That(confirmation.TryCancel(), Is.True);
+                yield return new WaitForSecondsRealtime(0.35f);
+                network.Type = ContentNetworkType.WifiOrEthernet;
+                controller.RefreshDownloadNetworkState();
+                Assert.That(retry.parent.ClassListContains("is-visible"), Is.True);
+                Assert.That(controller.RetryFailedQueueItems(), Is.True);
+                yield return WaitFor(() => controller.QueueSnapshot?.SucceededCount == 2, "failed package retried", 30f);
+                Assert.That(controller.IsPackageInstalled(RetryId), Is.True);
+                Assert.That(controller.SelectedPackageCount, Is.Zero);
+                Assert.That(factory.DownloadCalls(SuccessId), Is.EqualTo(1));
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(2));
+            }
+            finally
+            {
+                ContentManagementController.CatalogProviderOverride = null;
+                ContentManagementController.OperationFactoryOverride = null;
+                ContentManagementController.LifecycleOverride = null;
+                ContentManagementController.DownloadPolicyOverride = null;
+                ContentManagementController.QueueStateStoreOverride = null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ContentScene_VirtualizesTwoThousandPackagesAndCreatesOnlyVisibleOperations()
         {
             const int packageCount = 2000;
@@ -1351,9 +1424,9 @@ namespace Gacha.Tests.PlayMode
             }
         }
 
-        private static IEnumerator WaitFor(Func<bool> ready, string operation)
+        private static IEnumerator WaitFor(Func<bool> ready, string operation, float timeoutSeconds = 8f)
         {
-            float deadline = Time.realtimeSinceStartup + 8f;
+            float deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (!ready() && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.That(ready(), Is.True, operation);
         }

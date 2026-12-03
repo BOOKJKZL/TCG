@@ -247,6 +247,9 @@ namespace Gacha.Presentation
         private readonly VisualElement recoveryArtwork;
         private readonly VisualElement diagnosticsTools;
         private readonly VisualElement diagnosticsResult;
+        private readonly VisualElement[] diagnosticsArtworkSlots;
+        private readonly List<AsyncCardImageView> diagnosticsCardImages = new List<AsyncCardImageView>(3);
+        private CardTextureCache diagnosticsTextureCache;
         private bool diagnosticsResultVisible;
         private readonly List<AsyncCardImageView> recoveryCardImages = new List<AsyncCardImageView>();
         private CardTextureCache recoveryTextureCache;
@@ -314,6 +317,12 @@ namespace Gacha.Presentation
             recoveryArtwork = RequiredElement("settings-recovery-artwork");
             diagnosticsTools = RequiredElement("settings-diagnostics-tools");
             diagnosticsResult = RequiredElement("settings-diagnostics-result");
+            diagnosticsArtworkSlots = new[]
+            {
+                RequiredElement("settings-diagnostics-card-center"),
+                RequiredElement("settings-diagnostics-card-left"),
+                RequiredElement("settings-diagnostics-card-right")
+            };
             Scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnFlowViewportChanged);
             experienceGroup = RequiredLabel("settings-group-experience");
             contentGroup = RequiredLabel("settings-group-content");
@@ -721,10 +730,34 @@ namespace Gacha.Presentation
             }).StartingIn(32);
         }
 
-        public void ShowDiagnosticsResult()
+        public void ShowDiagnosticsResult(IContentImageSource source, IReadOnlyList<PrintingDefinition> examples)
         {
-            if (!disposed && activeSection?.Id == "diagnostics" && !diagnosticsResultVisible)
-                SetDiagnosticsResultVisible(true);
+            if (disposed || activeSection?.Id != "diagnostics" || diagnosticsResultVisible)
+                return;
+            SetDiagnosticsResultVisible(true);
+            if (source == null || examples.Count == 0)
+                return;
+
+            diagnosticsTextureCache = new CardTextureCache(source, diagnosticsArtworkSlots.Length);
+            for (int index = 0; index < Math.Min(examples.Count, diagnosticsArtworkSlots.Length); index++)
+            {
+                var preview = new AsyncCardImageView(diagnosticsTextureCache, decorative: true);
+                diagnosticsCardImages.Add(preview);
+                diagnosticsArtworkSlots[index].Add(preview.Element);
+                preview.Bind(examples[index]);
+            }
+        }
+
+        private void ClearDiagnosticsArtwork()
+        {
+            foreach (AsyncCardImageView preview in diagnosticsCardImages)
+            {
+                preview.Dispose();
+                preview.Element.RemoveFromHierarchy();
+            }
+            diagnosticsCardImages.Clear();
+            diagnosticsTextureCache?.Dispose();
+            diagnosticsTextureCache = null;
         }
 
         private bool TryCloseDiagnosticsResult()
@@ -742,7 +775,9 @@ namespace Gacha.Presentation
             diagnosticsResult.EnableInClassList("is-hidden", !visible);
             RefreshPageTitle();
             if (visible)
-                UpdateFlowHeight(diagnosticsResult, Scroll.contentViewport.layout.height);
+                UpdateDiagnosticsFlowHeight(Scroll.contentViewport.layout.height);
+            else
+                ClearDiagnosticsArtwork();
             Scroll.scrollOffset = Vector2.zero;
             Scroll.schedule.Execute(() =>
             {
@@ -764,7 +799,13 @@ namespace Gacha.Presentation
             if (RecoveryFlowActive)
                 UpdateFlowHeight(recoveryFlow, change.newRect.height);
             else if (DiagnosticsResultActive)
-                UpdateFlowHeight(diagnosticsResult, change.newRect.height);
+                UpdateDiagnosticsFlowHeight(change.newRect.height);
+        }
+
+        private void UpdateDiagnosticsFlowHeight(float height)
+        {
+            UpdateFlowHeight(diagnosticsResult, height);
+            diagnosticsResult.EnableInClassList("is-short", height > 0f && height < 750f);
         }
 
         private void UpdateFlowHeight(VisualElement flow, float height)
@@ -907,6 +948,7 @@ namespace Gacha.Presentation
             CardUiText.TextChanged -= RefreshCurrentText;
             Scroll.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnFlowViewportChanged);
             ClearRestoredArtwork();
+            ClearDiagnosticsArtwork();
             accessibility?.Dispose();
             typography?.Dispose();
             VisualElement documentRoot = Document != null ? Document.rootVisualElement : null;

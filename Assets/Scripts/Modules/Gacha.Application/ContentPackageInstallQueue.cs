@@ -216,12 +216,15 @@ namespace Gacha.Application
             return StartAsync();
         }
 
-        public Task<ContentPackageQueueSnapshot> RetryFailedAsync()
+        public Task<ContentPackageQueueSnapshot> RetryFailedAsync(IReadOnlyCollection<string> packageIds = null)
         {
             lock (gate)
             {
-                foreach (Item item in items.Where(value =>
-                             value.State == ContentPackageQueueItemState.Failed))
+                Item[] failed = items.Where(value => value.State == ContentPackageQueueItemState.Failed &&
+                    (packageIds == null || packageIds.Contains(value.PackageId, StringComparer.Ordinal))).ToArray();
+                if (packageIds != null && failed.Length == 0)
+                    return Task.FromResult(SnapshotLocked());
+                foreach (Item item in failed)
                 {
                     item.State = ContentPackageQueueItemState.Queued;
                     item.ErrorMessage = null;

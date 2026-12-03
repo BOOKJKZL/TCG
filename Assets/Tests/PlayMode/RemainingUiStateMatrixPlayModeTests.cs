@@ -353,14 +353,30 @@ namespace Gacha.Tests.PlayMode
                     Is.EqualTo(CardUiText.Get("settings.diagnostics.result.heading")));
                 Assert.That(page.DiagnosticsResultBody.text, Is.EqualTo(CardUiText.Get("settings.diagnostics.result.body")));
                 Assert.That(page.DiagnosticsResultBody.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal));
+                VisualElement artwork = page.Scroll.Q("settings-diagnostics-artwork");
+                VisualElement leadCard = artwork.Q("settings-diagnostics-card-center");
+                Assert.That(artwork.childCount, Is.EqualTo(3));
+                Assert.That(artwork.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                Assert.That(leadCard.layout.height, Is.GreaterThan(60));
+                Assert.That(leadCard.childCount, Is.Zero, "The outline is visible without a downloaded image.");
                 AssertNoSentinel(page.Document.rootVisualElement);
                 Tap(page.DiagnosticsDoneAction.Root);
                 yield return Reach(page.ExportDiagnosticsAction.Root);
-                Tap(page.ExportDiagnosticsAction.Root);
-                yield return Until(() => page.DiagnosticsResultActive, "repeat diagnostic export");
+                PrintingDefinition example = catalog.Printings.Values.First();
+                var preview = new PrintingDefinition(example.Id, example.ItemId, example.Identity, example.RarityId,
+                    Names(), imageRelativePath: "fixture-preview.png");
+                var texture = new Texture2D(2, 2);
+                byte[] png = texture.EncodeToPNG();
+                Object.Destroy(texture);
+                page.ShowDiagnosticsResult(new PreviewImage(png), new[] { preview });
+                yield return Until(() => leadCard.Q("async-card-image")?.ClassListContains("is-ready") == true,
+                    "decorative card loaded through the normal image view");
+                Assert.That(leadCard.Q("async-card-image").pickingMode, Is.EqualTo(PickingMode.Ignore));
+                yield return Reach(page.DiagnosticsDoneAction.Root);
                 Assert.That(Invoke<bool>(controller, "TryHandleBack"), Is.True);
                 yield return Reach(page.ExportDiagnosticsAction.Root);
                 Assert.That(page.DiagnosticsResultActive, Is.False);
+                Assert.That(leadCard.childCount, Is.Zero, "Leaving the result releases its image views.");
                 Assert.That(page.TopBar.Title.text, Is.EqualTo(CardUiText.Get("settings.diagnostics.title")));
                 ReleaseViewport();
             }
@@ -678,6 +694,13 @@ namespace Gacha.Tests.PlayMode
         {
             public Task<ContentImageLoadResult> LoadAsync(string path, string expectedSha256 = null, CancellationToken cancellationToken = default) =>
                 Task.FromResult(ContentImageLoadResult.Failure(ContentImageLoadStatus.NotFound, path, "Matrix intentionally has no card artwork."));
+        }
+        private sealed class PreviewImage : IContentImageSource
+        {
+            private readonly byte[] bytes;
+            public PreviewImage(byte[] bytes) => this.bytes = bytes;
+            public Task<ContentImageLoadResult> LoadAsync(string path, string expectedSha256 = null, CancellationToken cancellationToken = default) =>
+                Task.FromResult(ContentImageLoadResult.Success(path, bytes, expectedSha256));
         }
         private sealed class Preferences : ILanguagePreferenceStore, IExperienceSettingsStore, IContentDownloadPreferenceStore
         {

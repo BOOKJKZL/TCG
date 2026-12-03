@@ -276,6 +276,9 @@ public sealed class ContentPackageInstallQueueTests
         queue.EnqueueSelection(new[] { "stable", "retry" });
 
         ContentPackageQueueSnapshot failed = await queue.StartAsync();
+        ContentPackageQueueSnapshot unchanged = await queue.RetryFailedAsync(new[] { "stable" });
+        Assert.That(unchanged.SucceededCount, Is.EqualTo(1));
+        Assert.That(unchanged.FailedCount, Is.EqualTo(1), "Retrying a different package must not restart the failed package.");
         ContentPackageQueueSnapshot completed = await queue.RetryFailedAsync();
 
         Assert.That(failed.SucceededCount, Is.EqualTo(1));
