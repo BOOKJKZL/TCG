@@ -233,6 +233,7 @@ public sealed class GachaViewController : MonoBehaviour
     private readonly List<AsyncCardImageView> summaryPreviews = new List<AsyncCardImageView>();
     private IVisualElementScheduledItem summaryThumbnailRefresh;
     private IVisualElementScheduledItem revealOverviewThumbnailRefresh;
+    private IVisualElementScheduledItem revealOverviewLayoutRefresh;
 
     private AsyncCardImageView selectedImage;
     private AsyncCardImageView revealImage;
@@ -390,6 +391,8 @@ public sealed class GachaViewController : MonoBehaviour
         DisposeAction(ref errorManageAction);
         DisposeAction(ref errorHomeAction);
         mobilePageShell?.Dispose();
+        if (typography != null)
+            typography.Source.Changed -= OnRevealOverviewFontScaleChanged;
         typography?.Dispose();
         mobilePageShell = null;
         errorPresenter?.Dispose();
@@ -475,6 +478,7 @@ public sealed class GachaViewController : MonoBehaviour
         systemBack.Bind(uiDocument.rootVisualElement, TryHandleBack);
         QueryVisualElements();
         typography = MobileTypography.Bind(body, MobileTypographyProfiles.Gacha);
+        typography.Source.Changed += OnRevealOverviewFontScaleChanged;
         ConfigureActions();
         menuAction = new MobileActionControl(
             "gacha-menu-button",
@@ -1029,6 +1033,7 @@ public sealed class GachaViewController : MonoBehaviour
         revealOverview = Required<VisualElement>("reveal-overview");
         revealOverviewScroll = Required<ScrollView>("reveal-overview-scroll");
         revealOverviewScroll.verticalScroller.valueChanged += OnRevealOverviewScrollChanged;
+        revealOverviewScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
         revealOverviewScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(OnRevealOverviewViewportChanged);
         revealOverviewGrid = Required<VisualElement>("reveal-overview-grid");
         revealOverviewMetadata = Required<Label>("reveal-overview-metadata");
@@ -2162,6 +2167,7 @@ public sealed class GachaViewController : MonoBehaviour
         ApplyOpeningHeader();
         ApplyRevealOverviewText();
         ApplyActionAvailability();
+        ScheduleRevealOverviewLayout();
         ScheduleRevealOverviewThumbnails();
         FocusOpeningStage(GachaPageState.RevealOverview, "gacha/title");
     }
@@ -2194,13 +2200,59 @@ public sealed class GachaViewController : MonoBehaviour
     {
         revealOverviewThumbnailRefresh?.Pause();
         revealOverviewThumbnailRefresh = null;
+        revealOverviewLayoutRefresh?.Pause();
+        revealOverviewLayoutRefresh = null;
         if (revealOverview != null)
             revealOverview.style.display = DisplayStyle.None;
         ClearResultRows(revealOverviewRows, revealOverviewGrid);
     }
 
     private void OnRevealOverviewScrollChanged(float _) => ScheduleRevealOverviewThumbnails();
-    private void OnRevealOverviewViewportChanged(GeometryChangedEvent _) => ScheduleRevealOverviewThumbnails();
+    private void OnRevealOverviewFontScaleChanged(float _) => ScheduleRevealOverviewLayout();
+
+    private void OnRevealOverviewViewportChanged(GeometryChangedEvent _)
+    {
+        ScheduleRevealOverviewLayout();
+        ScheduleRevealOverviewThumbnails();
+    }
+
+    private void ScheduleRevealOverviewLayout()
+    {
+        if (destroyed || pageState != GachaPageState.RevealOverview || revealOverviewLayoutRefresh != null)
+            return;
+        revealOverviewLayoutRefresh = revealOverviewGrid.schedule.Execute(() =>
+        {
+            revealOverviewLayoutRefresh = null;
+            float available = revealOverviewScroll.contentViewport.contentRect.width;
+            if (available <= 0f || float.IsNaN(available))
+                return;
+            float cardWidth = Mathf.Clamp(available * 0.31f, 138f, 238f);
+            foreach (SummaryRow row in revealOverviewRows)
+            {
+                Label name = row.Root.Q<Label>(className: "gacha-summary-row__name");
+                IResolvedStyle card = row.Root.resolvedStyle;
+                IResolvedStyle title = name.resolvedStyle;
+                float inset = card.paddingLeft + card.paddingRight + card.borderLeftWidth + card.borderRightWidth +
+                              title.marginLeft + title.marginRight + title.paddingLeft + title.paddingRight +
+                              title.borderLeftWidth + title.borderRightWidth;
+                foreach (string word in name.text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    // CJK names can already wrap between ideographs. Preserve indivisible Latin words.
+                    if (word.Any(character => character > '\u024f') || !word.Any(char.IsLetterOrDigit))
+                        continue;
+                    float width = name.MeasureTextSize(word, 0f, VisualElement.MeasureMode.Undefined,
+                        0f, VisualElement.MeasureMode.Undefined).x;
+                    if (!float.IsNaN(width) && !float.IsInfinity(width))
+                        cardWidth = Mathf.Max(cardWidth, Mathf.Ceil(width + inset) + 2f);
+                }
+            }
+
+            // The card keeps one percent margin on each side.
+            cardWidth = Mathf.Min(cardWidth, Mathf.Floor(available * 0.98f));
+            foreach (SummaryRow row in revealOverviewRows)
+                row.Root.style.width = cardWidth;
+        });
+    }
 
     private void ScheduleRevealOverviewThumbnails()
     {

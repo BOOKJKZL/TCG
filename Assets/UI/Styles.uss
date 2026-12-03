@@ -1290,8 +1290,6 @@
 
 .gacha-reveal-overview__card {
     width: 31%;
-    min-width: 138px;
-    max-width: 238px;
     margin: 0 1% 16px 1%;
     flex-shrink: 0;
     align-items: stretch;

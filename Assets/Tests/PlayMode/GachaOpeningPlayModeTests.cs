@@ -731,6 +731,10 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(overviewTitle.text, Is.EqualTo("Cards from this pack"));
                 Label overviewMetadata = overview.Q<Label>("reveal-overview-metadata");
                 float overviewFontSize = overviewMetadata.resolvedStyle.fontSize;
+                Label wideName = overviewGrid[0].Q<Label>(className: "gacha-summary-row__name");
+                string originalName = wideName.text;
+                wideName.text = "Whimsicott";
+                viewport.style.width = 520f;
                 viewport.style.height = 840f;
                 fontScale.Set(2f);
                 ApplicationServices.Languages.SelectUiLanguage("zh");
@@ -739,6 +743,11 @@ namespace Gacha.Tests.PlayMode
                 ApplicationServices.Languages.SelectUiLanguage("ja");
                 yield return WaitForLocalizedUi(() => overviewTitle.text == "このパックで出会ったカード", "Japanese overview title");
                 Assert.That(overviewMetadata.resolvedStyle.fontSize, Is.GreaterThan(overviewFontSize * 1.8f));
+                float wordWidth = wideName.MeasureTextSize(wideName.text, 0f, VisualElement.MeasureMode.Undefined,
+                    0f, VisualElement.MeasureMode.Undefined).x;
+                Assert.That(wideName.contentRect.width, Is.GreaterThanOrEqualTo(wordWidth - 0.5f),
+                    $"Long card name: word={wordWidth}; label={wideName.contentRect.width}; " +
+                    $"tile={overviewGrid[0].layout.width}; viewport={overviewGrid.layout.width}");
                 Rect shortSafeContent = InsetRect(safeArea.worldBound, safeArea.resolvedStyle);
                 AssertContained(shortSafeContent, resultAction.worldBound, "large-text overview results action");
                 ScrollView overviewScroll = overview.Q<ScrollView>("reveal-overview-scroll");
@@ -747,6 +756,8 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
                 Assert.That(overviewScroll.contentViewport.worldBound.Overlaps(lastCard.worldBound), Is.True);
                 AssertContained(shortSafeContent, resultAction.worldBound, "overview action after scrolling");
+                wideName.text = originalName;
+                viewport.style.width = 720f;
                 viewport.style.height = 1600f;
                 fontScale.Set(1f);
                 ApplicationServices.Languages.SelectUiLanguage("en");
