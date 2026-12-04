@@ -1602,8 +1602,11 @@ public sealed class CollectionViewController : MonoBehaviour
         setPage.schedule.Execute(() => MobileAccessibility.RequestFocus("collection/title"));
     }
 
-    private void HideDetails(bool clearSelection)
+    private void HideDetails(bool dismissRequested)
     {
+        if (!dismissRequested && pokedexController?.HasRelatedCardDetails == true)
+            return;
+
         languageSwapAnimation?.Pause();
         languageSwapAnimation = null;
         detailSheet?.Hide();
@@ -1621,6 +1624,8 @@ public sealed class CollectionViewController : MonoBehaviour
         if (detailNewBadge != null)
             SetVisible(detailNewBadge, false);
         ApplyActionAvailability();
+        if (dismissRequested)
+            pokedexController?.ReturnFromRelatedCardDetails();
     }
 
     private void RefreshLocalizedChrome()

@@ -248,9 +248,16 @@ namespace Gacha.Tests.PlayMode
                     relatedCard.Q<Label>(className: "pokedex-card-row__name").ClassListContains("is-pressed"),
                     Is.True,
                     "The related-card label must receive stable pressed feedback."));
-                yield return null;
+                VisualElement activePrinting = documentRoot.Q<VisualElement>("collection-details-panel");
+                deadline = Time.realtimeSinceStartup + 1.0f;
+                while ((host.resolvedStyle.display != DisplayStyle.None ||
+                        activePrinting.resolvedStyle.display != DisplayStyle.Flex) &&
+                       Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                Assert.That(activePrinting.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
                 Assert.That(host.resolvedStyle.display, Is.EqualTo(DisplayStyle.None),
-                    $"card={relatedCard.tooltip} status={pageRoot.Q<Label>("pokedex-status").text}");
+                    $"card={relatedCard.tooltip} covered={controller.HasRelatedCardDetails} " +
+                    $"status={pageRoot.Q<Label>("pokedex-status").text}");
             }
             finally
             {
@@ -463,13 +470,44 @@ namespace Gacha.Tests.PlayMode
                 controller.SetCardSearch("Pikachu");
                 yield return null;
                 Assert.That(controller.VisibleCardCount, Is.GreaterThan(0));
+                ScrollView relatedDetailPage = root.Q<ScrollView>("pokedex-detail-page");
+                relatedDetailPage.ScrollTo(relatedCardList);
+                yield return null;
+                Vector2 relatedPosition = relatedDetailPage.scrollOffset;
+                string relatedGeneration = controller.CurrentGenerationId;
+                int filteredCards = controller.VisibleCardCount;
+                string relatedSpecies = controller.SelectedSpeciesId;
+                string relatedForm = controller.SelectedFormId;
                 Assert.That(controller.OpenRelatedCard(0), Is.True);
                 yield return null;
                 Assert.That(root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
-                Assert.That(document.rootVisualElement.Q<VisualElement>("collection-details-panel").resolvedStyle.display,
-                    Is.EqualTo(DisplayStyle.Flex));
-                Assert.That(controller.Open(), Is.True);
+                VisualElement printingSheet = document.rootVisualElement.Q<VisualElement>("collection-details-panel");
+                Assert.That(printingSheet.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                var collectionController = controller.gameObject.GetComponent(collectionControllerType);
+                var handleBack = collectionControllerType.GetMethod("TryHandleBack");
+                Assert.That(handleBack.Invoke(collectionController, null), Is.True);
+                yield return new WaitForSecondsRealtime(0.25f);
+                Assert.That(controller.IsOpen, Is.True);
+                Assert.That(controller.SelectedSpeciesId, Is.EqualTo(relatedSpecies));
+                Assert.That(controller.SelectedFormId, Is.EqualTo(relatedForm));
+                Assert.That(controller.CurrentGenerationId, Is.EqualTo(relatedGeneration));
+                Assert.That(relatedDetailPage.scrollOffset.y, Is.EqualTo(relatedPosition.y).Within(1f));
+                Assert.That(controller.ShowingAllSpeciesCards, Is.True);
+                Assert.That(controller.VisibleCardCount, Is.EqualTo(filteredCards));
+                Assert.That(relatedCardSearch.value, Is.EqualTo("Pikachu"));
+                var restoredAccessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                restoredAccessibility.Refresh();
+                Assert.That(restoredAccessibility.Model.ActiveScreenId, Is.EqualTo("pokedex"));
+                Assert.That(restoredAccessibility.Model.Nodes.Count(node =>
+                    node.Id.StartsWith("pokedex/related-cards/", StringComparison.Ordinal)), Is.GreaterThan(0));
+                Assert.That(controller.OpenRelatedCard(0), Is.True);
                 yield return null;
+                SendKeyboardActivate(printingSheet.Q<VisualElement>("details-close-button"), () => { });
+                yield return new WaitForSecondsRealtime(0.25f);
+                Assert.That(controller.IsOpen, Is.True);
+                Assert.That(relatedCardSearch.value, Is.EqualTo("Pikachu"));
+                Assert.That(controller.SelectedFormId, Is.EqualTo(relatedForm));
 
                 controller.NavigateBack();
                 controller.SetSearch(string.Empty);

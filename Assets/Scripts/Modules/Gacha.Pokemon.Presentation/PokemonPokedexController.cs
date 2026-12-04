@@ -107,7 +107,7 @@ namespace Gacha.Pokemon.Presentation
         private VisualElement root;
         private VisualElement body;
         private VisualElement listPage;
-        private VisualElement detailPage;
+        private ScrollView detailPage;
         private VisualElement formStrip;
         private VisualElement introducedFormsSection;
         private ListView speciesList;
@@ -171,10 +171,16 @@ namespace Gacha.Pokemon.Presentation
         private bool contentLanguageSubscribed;
         private bool navigationRequested;
         private bool showingDetails;
+        private string coveredCardId;
+        private Vector2 coveredDetailOffset;
+        private Vector2 coveredCardsOffset;
+        private float lastVisibleCardListHeight;
+        private IVisualElementScheduledItem relatedCardFocusRestore;
 
         public static PokemonPokedexSnapshotBundle SnapshotOverride { private get; set; }
         public bool IsReady { get; private set; }
         public bool IsOpen => root != null && root.resolvedStyle.display == DisplayStyle.Flex;
+        public bool HasRelatedCardDetails => coveredCardId != null;
         public string InitializationError { get; private set; }
         public PlayerUiErrorCode? InitializationErrorCode => initializationPlayerError?.Code;
         public bool MissingContent { get; private set; }
@@ -281,6 +287,8 @@ namespace Gacha.Pokemon.Presentation
             if (!attached)
                 return false;
             navigationRequested = false;
+            coveredCardId = null;
+            CancelRelatedCardFocusRestore();
             primaryNavigation?.ClearPending(MobileDestination.Pokedex);
             root.style.display = DisplayStyle.Flex;
             root.BringToFront();
@@ -318,6 +326,7 @@ namespace Gacha.Pokemon.Presentation
             CancelLayoutRefreshes();
             errorPresenter?.HideImmediately();
             root.style.display = DisplayStyle.None;
+            coveredCardId = null;
             showingDetails = false;
             ReleaseSpeciesArtwork();
             UIFeedbackService.Play(FeedbackCue.Back);
@@ -582,7 +591,7 @@ namespace Gacha.Pokemon.Presentation
         {
             body = Required<VisualElement>("pokedex-body");
             listPage = Required<VisualElement>("pokedex-list-page");
-            detailPage = Required<VisualElement>("pokedex-detail-page");
+            detailPage = Required<ScrollView>("pokedex-detail-page");
             formStrip = Required<VisualElement>("pokedex-form-strip");
             introducedFormsSection = Required<VisualElement>("pokedex-introduced-forms-section");
             speciesList = Required<ListView>("pokedex-species-list");
@@ -1329,8 +1338,57 @@ namespace Gacha.Pokemon.Presentation
                 return false;
             }
             UIFeedbackService.Play(FeedbackCue.CardFlip, true);
-            Close();
+            transitionAnimation?.Pause();
+            transitionAnimation = null;
+            CancelSpeciesSearchRefresh();
+            CancelCardSearchRefresh();
+            CancelPresentationAnimations();
+            CancelLayoutRefreshes();
+            coveredCardId = item.Link.CardId;
+            coveredDetailOffset = detailPage.scrollOffset;
+            coveredCardsOffset = cardList.Q<ScrollView>()?.scrollOffset ?? Vector2.zero;
+            root.style.display = DisplayStyle.None;
             return true;
+        }
+
+        public void ReturnFromRelatedCardDetails()
+        {
+            if (coveredCardId == null || !showingDetails)
+                return;
+
+            string cardId = coveredCardId;
+            coveredCardId = null;
+            root.style.display = DisplayStyle.Flex;
+            root.BringToFront();
+            int remainingAttempts = 12;
+            bool restoredScroll = false;
+            relatedCardFocusRestore = cardList.schedule.Execute(() =>
+            {
+                if (!showingDetails || --remainingAttempts == 0)
+                {
+                    CancelRelatedCardFocusRestore();
+                    return;
+                }
+                if (!IsOpen || cardLayoutRefresh != null || cardList.resolvedStyle.height <= 0f)
+                    return;
+                if (!restoredScroll)
+                {
+                    detailPage.scrollOffset = coveredDetailOffset;
+                    ScrollView cardsViewport = cardList.Q<ScrollView>();
+                    if (cardsViewport != null)
+                        cardsViewport.scrollOffset = coveredCardsOffset;
+                    restoredScroll = true;
+                    return;
+                }
+                if (MobileAccessibility.RequestFocus("pokedex/related-cards/" + cardId))
+                    CancelRelatedCardFocusRestore();
+            }).StartingIn(24).Every(24);
+        }
+
+        private void CancelRelatedCardFocusRestore()
+        {
+            relatedCardFocusRestore?.Pause();
+            relatedCardFocusRestore = null;
         }
 
         private void ResetCardGallery()
@@ -1502,6 +1560,7 @@ namespace Gacha.Pokemon.Presentation
 
         private void ShowList()
         {
+            CancelRelatedCardFocusRestore();
             bool returningFromDetails = showingDetails;
             showingDetails = false;
             listPage.style.display = DisplayStyle.Flex;
@@ -1733,14 +1792,17 @@ namespace Gacha.Pokemon.Presentation
 
         private void OnCardListGeometryChanged(GeometryChangedEvent evt)
         {
-            if (evt.newRect.height > 0f &&
-                Mathf.Abs(evt.newRect.height - evt.oldRect.height) > 0.5f &&
-                visibleCards.Count > 0)
+            float height = evt.newRect.height;
+            if (height <= 0f || Mathf.Abs(height - lastVisibleCardListHeight) <= 0.5f)
+                return;
+            lastVisibleCardListHeight = height;
+            if (visibleCards.Count > 0)
                 ScheduleCardLayoutRefresh();
         }
 
         private void CancelLayoutRefreshes()
         {
+            CancelRelatedCardFocusRestore();
             CancelSpeciesFocusRestore();
             speciesLayoutRefresh?.Pause();
             speciesLayoutRefresh = null;
