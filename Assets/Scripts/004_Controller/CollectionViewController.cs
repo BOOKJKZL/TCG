@@ -593,6 +593,8 @@ public sealed class CollectionViewController : MonoBehaviour
                 textureCache = new CardTextureCache(ApplicationServices.Images, textureCacheCapacity);
                 detailImage = Track(new AsyncCardImageView(textureCache));
                 browserRoot.Q<VisualElement>("detail-art-slot").Add(detailImage.Element);
+                detailImage.RegisterAccessibility(accessibility);
+                accessibility.Action("close", closeDetailsAction);
             }
             IsReady = true;
             BuildBrowseData();
@@ -777,7 +779,6 @@ public sealed class CollectionViewController : MonoBehaviour
         accessibility.Text("metadata", detailMetadata);
         accessibility.Text("progress", detailProgress);
         accessibility.Text("new", detailNewBadge);
-        accessibility.Action("close", closeDetailsAction);
     }
 
     private void OnCardViewportGeometryChanged(GeometryChangedEvent _) => QueueCardViewportRefresh(true);

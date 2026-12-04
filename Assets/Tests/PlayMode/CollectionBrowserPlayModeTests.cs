@@ -763,6 +763,27 @@ namespace Gacha.Tests.PlayMode
                     .Invoke(controller, new object[] { "card-025-en" }), Is.True);
                 yield return null;
 
+                var detailArt = (AsyncCardImageView)GetPrivateField(controller, "detailImage");
+                Assert.That(detailArt.State, Is.EqualTo(AsyncCardImageState.Failed));
+                MobileAccessibility.Refresh();
+                var accessibility = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                MobileAccessibilityNodeData[] detailNodes = accessibility.Model.Nodes.ToArray();
+                const string detailScope = "collection/card-details/";
+                int statusIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "image-status");
+                int retryIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "image-retry");
+                int closeIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "close");
+                Assert.That(statusIndex, Is.GreaterThanOrEqualTo(0));
+                Assert.That(detailNodes[statusIndex].Label, Is.EqualTo(detailArt.StatusText));
+                Assert.That(detailNodes[statusIndex].Role, Is.EqualTo(MobileAccessibilityRole.Text));
+                Assert.That(retryIndex, Is.GreaterThan(statusIndex));
+                Assert.That(closeIndex, Is.GreaterThan(retryIndex));
+                Assert.That(detailNodes[retryIndex].CanActivate, Is.True);
+                cues.Clear();
+                Assert.That(accessibility.TryActivate(detailScope + "image-retry"), Is.True);
+                Assert.That(cues, Does.Contain(FeedbackCue.Confirm));
+                Assert.That(GetProperty(controller, "DetailPrintingId"), Is.EqualTo("card-025-en"));
+
                 VisualElement switcher = document.rootVisualElement.Q<VisualElement>("detail-language-switcher");
                 VisualElement[] languageActions = switcher.Children().ToArray();
                 Assert.That((bool)GetProperty(controller, "HasDetailLanguageSwitcher"), Is.True);

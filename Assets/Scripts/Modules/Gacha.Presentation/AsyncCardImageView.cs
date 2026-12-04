@@ -76,6 +76,15 @@ namespace Gacha.Presentation
         public bool RetryVisible => !decorative && retry.style.display.value == DisplayStyle.Flex;
         public string StatusText => status?.text ?? string.Empty;
 
+        public void RegisterAccessibility(MobileAccessibilityPageBindings accessibility)
+        {
+            if (decorative)
+                return;
+
+            accessibility.Text("image-status", status);
+            accessibility.Action("image-retry", retryAction);
+        }
+
         public void Bind(PrintingDefinition printing)
         {
             if (printing == null)
