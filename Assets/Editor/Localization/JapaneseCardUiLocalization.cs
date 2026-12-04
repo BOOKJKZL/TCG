@@ -165,6 +165,7 @@ internal static class JapaneseCardUiLocalization
             ["collection.album_empty.body"] = "パックを開けて最初のカードを集めましょう。セットのカードも見ることができます。",
             ["collection.album_empty.choose"] = "パックを選ぶ",
             ["collection.album_empty.browse"] = "インストール済みのセットを見る",
+            ["collection.detail.image_progress_preserved"] = "カード画像がなくても、持っているカードの記録は変わりません。",
             ["collection.subtitle"] = "インストール済みセットの閲覧、カード検索、新しく引いたカードの確認ができます",
             ["collection.action.all_sets"] = "すべてのセット",
             ["collection.action.filters"] = "絞り込みと並び順",

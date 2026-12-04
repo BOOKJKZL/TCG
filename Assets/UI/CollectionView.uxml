@@ -104,6 +104,12 @@
                 <ui:Label name="detail-name" class="collection-detail__name" />
                 <ui:Label name="detail-metadata" class="collection-detail__metadata" />
                 <ui:Label name="detail-progress" class="collection-detail__progress" />
+                <ui:VisualElement name="detail-image-recovery" class="collection-detail__image-recovery is-hidden">
+                    <ui:Label name="detail-image-progress-note" class="collection-detail__metadata" />
+                    <ui:VisualElement name="detail-image-manage" class="collection-action collection-action--primary">
+                        <ui:Label class="collection-action__label" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
             </ui:ScrollView>
         </ui:VisualElement>
     </ui:VisualElement>

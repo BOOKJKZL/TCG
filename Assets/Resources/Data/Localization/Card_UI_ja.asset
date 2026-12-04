@@ -1798,6 +1798,10 @@ MonoBehaviour:
     m_Localized: "インストール済みのセットを見る"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445967
+    m_Localized: "カード画像がなくても、持っているカードの記録は変わりません。"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

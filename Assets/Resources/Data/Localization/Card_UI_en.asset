@@ -1789,6 +1789,10 @@ MonoBehaviour:
     m_Localized: "Browse installed sets"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445967
+    m_Localized: "The missing image does not affect your collection record."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -75,6 +75,7 @@ namespace Gacha.Presentation
         public Task CurrentLoadTask { get; private set; } = Task.CompletedTask;
         public bool RetryVisible => !decorative && retry.style.display.value == DisplayStyle.Flex;
         public string StatusText => status?.text ?? string.Empty;
+        public event Action<AsyncCardImageState> StateChanged;
 
         public void RegisterAccessibility(MobileAccessibilityPageBindings accessibility)
         {
@@ -192,6 +193,7 @@ namespace Gacha.Presentation
 
         private void SetState(AsyncCardImageState state, bool preserveStatus = false)
         {
+            bool changed = State != state;
             State = state;
             Element.EnableInClassList("is-loading", state == AsyncCardImageState.Loading);
             Element.EnableInClassList("is-ready", state == AsyncCardImageState.Ready);
@@ -209,6 +211,8 @@ namespace Gacha.Presentation
                     ? CardUiText.Get("common.status.loading")
                     : string.Empty;
             }
+            if (changed)
+                StateChanged?.Invoke(state);
         }
 
         private void StartPulse()

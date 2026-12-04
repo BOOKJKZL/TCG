@@ -1763,6 +1763,10 @@ MonoBehaviour:
     m_Key: collection.album_empty.browse
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445967
+    m_Key: collection.detail.image_progress_preserved
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

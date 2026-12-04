@@ -110,6 +110,7 @@ namespace Gacha.Tests.PlayMode
                     var viewport = new VisualElement();
                     viewport.style.width = 720f;
                     viewport.style.height = 840f;
+                    viewport.style.flexShrink = 0f;
                     document.Add(viewport);
                     viewport.Add(host);
                     ((UiToolkitSafeAreaBinding)GetPrivateField(GetPrivateField(controller, "mobilePageShell"),
@@ -121,6 +122,18 @@ namespace Gacha.Tests.PlayMode
                     safe.style.paddingTop = 60f;
                     safe.style.paddingBottom = 84f;
                     ScrollView album = page.Q<ScrollView>("collection-empty-album");
+                    viewport.style.height = 1600f;
+                    scale.Set(1f);
+                    yield return null;
+                    yield return null;
+                    VisualElement emptyContent = album.Q(className: "collection-empty-album__content");
+                    Assert.That(emptyContent.worldBound.height, Is.LessThan(album.contentViewport.worldBound.height),
+                        "The fixture must give the empty album a tall viewport.");
+                    Assert.That(Mathf.Abs(emptyContent.worldBound.center.y - album.contentViewport.worldBound.center.y),
+                        Is.LessThan(album.contentViewport.worldBound.height * 0.1f),
+                        "When the empty album fits, its card art and actions must use the tall view.");
+                    viewport.style.height = 840f;
+                    scale.Set(2f);
                     var titles = new Dictionary<string, string>
                     {
                         ["en"] = "No cards collected yet",
@@ -675,6 +688,9 @@ namespace Gacha.Tests.PlayMode
             Type controllerType = FindControllerType();
             PropertyInfo catalogOverride = StaticProperty(controllerType, "CatalogOverride");
             PropertyInfo storeOverride = StaticProperty(controllerType, "CollectionProgressStoreOverride");
+            PropertyInfo sceneOverride = StaticProperty(controllerType, "SceneLoaderOverride");
+            object previousLoader = sceneOverride.GetValue(null);
+            string previousReturn = ContentReturnNavigation.PeekOrDefault(null);
             UniversalCatalog testCatalog = BuildCardLanguageCatalog();
             var progressStore = new MemoryCollectionProgressStore();
             progressStore.Set("card-025-en", 2, false);
@@ -772,12 +788,16 @@ namespace Gacha.Tests.PlayMode
                 const string detailScope = "collection/card-details/";
                 int statusIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "image-status");
                 int retryIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "image-retry");
+                int manageIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "image-manage");
                 int closeIndex = Array.FindIndex(detailNodes, node => node.Id == detailScope + "close");
                 Assert.That(statusIndex, Is.GreaterThanOrEqualTo(0));
                 Assert.That(detailNodes[statusIndex].Label, Is.EqualTo(detailArt.StatusText));
                 Assert.That(detailNodes[statusIndex].Role, Is.EqualTo(MobileAccessibilityRole.Text));
                 Assert.That(retryIndex, Is.GreaterThan(statusIndex));
-                Assert.That(closeIndex, Is.GreaterThan(retryIndex));
+                Assert.That(manageIndex, Is.GreaterThan(retryIndex));
+                Assert.That(closeIndex, Is.GreaterThan(manageIndex));
+                Assert.That(detailNodes.Single(node => node.Id == detailScope + "image-progress-note").Label,
+                    Is.EqualTo(CardUiText.Get("collection.detail.image_progress_preserved")));
                 Assert.That(detailNodes[retryIndex].CanActivate, Is.True);
                 cues.Clear();
                 Assert.That(accessibility.TryActivate(detailScope + "image-retry"), Is.True);
@@ -810,11 +830,21 @@ namespace Gacha.Tests.PlayMode
                 Assert.That((bool)GetProperty(controller, "HasDetailLanguageSwitcher"), Is.False);
                 Assert.That(switcher.childCount, Is.Zero);
                 Assert.That(switcher.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                string routedScene = null;
+                sceneOverride.SetValue(null, (Action<string>)(scene => routedScene = scene));
+                Assert.That(accessibility.TryActivate(detailScope + "image-manage"), Is.True);
+                Assert.That(routedScene, Is.EqualTo("006_ContentScene"));
+                Assert.That(ContentReturnNavigation.PeekOrDefault(null), Is.EqualTo("004_CollectionScene"));
+                Assert.That(progressStore.GetProgress("card-025-en").OwnedCount, Is.EqualTo(2));
+                Assert.That(progressStore.GetProgress("card-025-ja").OwnedCount, Is.EqualTo(5));
             }
             finally
             {
                 catalogOverride.SetValue(null, null);
                 storeOverride.SetValue(null, null);
+                sceneOverride.SetValue(null, previousLoader);
+                ContentReturnNavigation.Clear();
+                if (previousReturn != null) ContentReturnNavigation.RememberCurrentScene(previousReturn);
                 UIFeedbackService.FeedbackPlayed -= cues.Add;
                 if (ApplicationServices.IsConfigured)
                 {

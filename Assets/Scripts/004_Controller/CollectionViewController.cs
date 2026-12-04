@@ -100,6 +100,8 @@ public sealed class CollectionViewController : MonoBehaviour
     private Label detailName;
     private Label detailMetadata;
     private Label detailProgress;
+    private VisualElement detailImageRecovery;
+    private Label detailImageProgressNote;
     private Label detailNewBadge;
     private VisualElement filterEmptyPanel;
     private Label filterEmpty;
@@ -154,6 +156,7 @@ public sealed class CollectionViewController : MonoBehaviour
     private MobileActionControl manageContentAction;
     private MobileActionControl backToSetsAction;
     private MobileActionControl closeDetailsAction;
+    private MobileActionControl detailImageManageAction;
     private MobileActionControl ownedOnlyAction;
     private MobileActionControl newOnlyAction;
     private MobileActionControl clearFiltersAction;
@@ -237,6 +240,7 @@ public sealed class CollectionViewController : MonoBehaviour
         cardViewportRefresh = null;
         cardPageScroll?.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnCardViewportGeometryChanged);
         cardList?.UnregisterCallback<GeometryChangedEvent>(OnCardViewportGeometryChanged);
+        emptyAlbumPage?.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnEmptyAlbumViewportChanged);
         errorPresenter?.Dispose();
         errorPresenter = null;
         if (ApplicationServices.IsConfigured)
@@ -251,6 +255,8 @@ public sealed class CollectionViewController : MonoBehaviour
         filterAnimation?.Pause();
         filterAnimation = null;
         CancelSearchRefresh();
+        if (detailImage != null)
+            detailImage.StateChanged -= UpdateDetailImageRecovery;
         foreach (AsyncCardImageView imageView in imageViews.ToArray())
             imageView.Dispose();
         imageViews.Clear();
@@ -270,6 +276,7 @@ public sealed class CollectionViewController : MonoBehaviour
         DisposeAction(ref emptyAlbumPokedex);
         DisposeAction(ref backToSetsAction);
         DisposeAction(ref closeDetailsAction);
+        DisposeAction(ref detailImageManageAction);
         DisposeAction(ref ownedOnlyAction);
         DisposeAction(ref newOnlyAction);
         DisposeAction(ref clearFiltersAction);
@@ -594,6 +601,9 @@ public sealed class CollectionViewController : MonoBehaviour
                 detailImage = Track(new AsyncCardImageView(textureCache));
                 browserRoot.Q<VisualElement>("detail-art-slot").Add(detailImage.Element);
                 detailImage.RegisterAccessibility(accessibility);
+                detailImage.StateChanged += UpdateDetailImageRecovery;
+                accessibility.Text("image-progress-note", detailImageProgressNote);
+                accessibility.Action("image-manage", detailImageManageAction);
                 accessibility.Action("close", closeDetailsAction);
             }
             IsReady = true;
@@ -673,6 +683,8 @@ public sealed class CollectionViewController : MonoBehaviour
         detailName = Required<Label>("detail-name");
         detailMetadata = Required<Label>("detail-metadata");
         detailProgress = Required<Label>("detail-progress");
+        detailImageRecovery = Required<VisualElement>("detail-image-recovery");
+        detailImageProgressNote = Required<Label>("detail-image-progress-note");
         detailNewBadge = Required<Label>("detail-new-badge");
         filterEmptyPanel = Required<VisualElement>("filter-empty-panel");
         filterEmpty = Required<Label>("filter-empty");
@@ -708,6 +720,7 @@ public sealed class CollectionViewController : MonoBehaviour
 
     private void ConfigureLists()
     {
+        emptyAlbumPage.contentViewport.RegisterCallback<GeometryChangedEvent>(OnEmptyAlbumViewportChanged);
         setList.virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight;
         setList.selectionType = SelectionType.None;
         setList.makeItem = MakeSetRow;
@@ -782,6 +795,12 @@ public sealed class CollectionViewController : MonoBehaviour
     }
 
     private void OnCardViewportGeometryChanged(GeometryChangedEvent _) => QueueCardViewportRefresh(true);
+
+    private void OnEmptyAlbumViewportChanged(GeometryChangedEvent change)
+    {
+        if (change.newRect.height > 0f)
+            emptyAlbumPage.contentContainer.style.minHeight = change.newRect.height;
+    }
 
     private void QueueCardViewportRefresh(bool revealCards)
     {
@@ -865,6 +884,8 @@ public sealed class CollectionViewController : MonoBehaviour
             HideDetails(true);
         }, MobileActionTone.Quiet);
         detailSheet.Actions.Add(closeDetailsAction.Root);
+        detailImageManageAction = new MobileActionControl(
+            Required<VisualElement>("detail-image-manage"), OpenContentManagement);
         openFiltersAction = new MobileActionControl(
             Required<VisualElement>("open-filters-button"), OpenFilters);
         emptyAdjustFiltersAction = new MobileActionControl(
@@ -1426,6 +1447,14 @@ public sealed class CollectionViewController : MonoBehaviour
             MarkPrintingSeen(printing);
     }
 
+    private void UpdateDetailImageRecovery(AsyncCardImageState state)
+    {
+        bool failed = state == AsyncCardImageState.Failed;
+        SetVisible(detailImageRecovery, failed);
+        detailSheet.Root.EnableInClassList("collection-detail-sheet--missing-art", failed);
+        detailImageManageAction.SetEnabled(failed && !navigationRequested && !destroyed);
+    }
+
     private void RebuildDetailLanguageSwitcher()
     {
         DisposeDetailLanguageActions();
@@ -1656,6 +1685,8 @@ public sealed class CollectionViewController : MonoBehaviour
         emptyAlbumPokedex.SetLabel(CardUiText.Get("home.nav.pokedex"));
         backToSetsAction.SetLabel(CardUiText.Get("collection.action.all_sets"));
         closeDetailsAction.SetLabel(CardUiText.Get("common.action.close"));
+        detailImageProgressNote.text = CardUiText.Get("collection.detail.image_progress_preserved");
+        detailImageManageAction.SetLabel(CardUiText.Get("common.action.manage_content"));
         openFiltersAction.SetLabel(CardUiText.Get("collection.action.filters"));
         closeFiltersAction.SetLabel(CardUiText.Get("common.action.close"));
         primaryNavigation.RefreshText();
@@ -1882,6 +1913,7 @@ public sealed class CollectionViewController : MonoBehaviour
         errorHomeAction?.SetEnabled(available);
         backToSetsAction?.SetEnabled(available && IsReady && currentSet != null);
         closeDetailsAction?.SetEnabled(available && currentDetailPrinting != null);
+        detailImageManageAction?.SetEnabled(available && detailImage?.State == AsyncCardImageState.Failed);
         ownedOnlyAction?.SetEnabled(available && IsReady && currentSet != null);
         newOnlyAction?.SetEnabled(available && IsReady && currentSet != null);
         clearFiltersAction?.SetEnabled(available && IsReady && currentSet != null);
