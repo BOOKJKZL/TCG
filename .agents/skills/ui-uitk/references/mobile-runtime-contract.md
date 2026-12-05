@@ -6,13 +6,13 @@ Read this checklist before implementing or reviewing runtime UI Toolkit changes 
 
 - Render through the full device viewport; do not modify `Camera.rect` to enforce a design aspect.
 - Separate the edge-to-edge background layer from the Safe Area content layer.
-- Search for the shared Safe Area component before adding screen-specific code. If none exists, create one reusable, injectable component in the P0-D slice; do not duplicate inset math in each controller.
+- When the authorized change involves Safe Area, search for the shared component before adding screen-specific code. If none exists, include one reusable, injectable component only when necessary to meet the current authorized goal; otherwise record the gap without blocking unrelated work. Do not duplicate inset math in each controller or restart an old implementation roadmap.
 - Apply current `Screen.safeArea` insets after panel geometry is valid and refresh them after geometry/orientation changes.
 - Avoid assuming screen pixels equal panel points or share the same origin. Convert safe-area corners through the active runtime panel mapping (for example `RuntimePanelUtils.ScreenToPanel`) and test the top/bottom inversion explicitly.
 - Keep essential controls reachable with display cutouts, gesture/navigation bars, and enlarged text.
 - Prefer flexible content plus bounded scroll views. Avoid nested unconstrained scroll views.
 
-Minimum layout cases:
+Minimum cases when layout, text geometry, Safe Area, or shared-container behavior changes:
 
 | Case | Viewport | Insets to exercise |
 |---|---:|---:|
@@ -56,7 +56,7 @@ Every recoverable state needs a clear action chosen from retry, manage/download 
 
 ## Verification evidence
 
-For each UI slice, retain current-source evidence for:
+Retain evidence for the behaviors affected by the current UI slice, selecting from the matrix below. Reuse valid results only when their relevant inputs have not changed. Shared UI changes and release candidates require the full applicable matrix. Documentation-only changes need reference and consistency checks.
 
 - Unity import and compile success
 - focused tests for state/model behavior

@@ -3,8 +3,8 @@
   "portfolioId": "basic-studio",
   "gameId": "universal-gacha-simulator",
   "displayName": "Universal Gacha Simulator",
-  "projectRoot": "Games/universal-gacha-simulator",
-  "knowledgeRoot": "Studio-Knowledge/20_游戏/universal-gacha-simulator",
+  "projectRoot": "001_Games/universal-gacha-simulator",
+  "knowledgeRoot": "002_Studio-Knowledge/20_游戏/universal-gacha-simulator",
   "engineProfile": {
     "id": "unity",
     "version": "6000.0.73f1",
@@ -36,13 +36,13 @@
   "allowedSharedKnowledge": [],
   "agentScope": {
     "readRoots": [
-      "Games/universal-gacha-simulator",
-      "Studio-Knowledge/20_游戏/universal-gacha-simulator"
+      "001_Games/universal-gacha-simulator",
+      "002_Studio-Knowledge/20_游戏/universal-gacha-simulator"
     ],
     "writeRoots": [
-      "Games/universal-gacha-simulator",
-      "Studio-Knowledge/20_游戏/universal-gacha-simulator"
+      "001_Games/universal-gacha-simulator",
+      "002_Studio-Knowledge/20_游戏/universal-gacha-simulator"
     ]
   },
-  "preproductionReadiness": "Games/universal-gacha-simulator/preproduction-readiness.json"
+  "preproductionReadiness": "001_Games/universal-gacha-simulator/preproduction-readiness.json"
 }
