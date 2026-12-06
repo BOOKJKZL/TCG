@@ -19,7 +19,7 @@ python -X utf8 .agents/skills/studio-ops/scripts/studio_ops.py --project-root . 
 
 - 稳定产品、数据、语言与发布约束：[project-contract.md](Docs/Workflow/project-contract.md)。
 - 实现与验证：[vibe-coding](.agents/skills/vibe-coding/SKILL.md)。
-- Unity UI Toolkit：[ui-uitk](.agents/skills/ui-uitk/SKILL.md)；按其路由读取移动端契约。
+- Unity UI Toolkit：按[本机技能登记](Docs/Workflow/ui-toolkit-skill.md)读取本游戏的技能和移动端契约。
 - [2026-08-08 交接摘要](Docs/Workflow/archive/handoff-2026-08-08.md)记录了当时的手机问题、测试包与修正路线。
 
 
