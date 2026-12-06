@@ -25,7 +25,7 @@
 
 > 请先完整读取项目根目录的 `HANDOFF.md`，再读取 `.agents/skills/vibe-coding/SKILL.md`。按照 Handoff 的“下一次执行顺序”继续开发；每个主题完成并自验证后单独 Git commit，不要混入现有未提交文件，不要同时打开多个 Unity 实例。
 
-如果该次工作涉及 Unity UI Toolkit，可以再读取或引入第 14 节记录的 Unity 官方 `ui-uitk` Skill。
+如果该次工作涉及 Unity UI Toolkit，按[本机技能登记](Docs/Workflow/ui-toolkit-skill.md)加载该游戏的 main 版本。第 14 节保留历史调研和来源线索；第三方包及改编件一律在仓外本机保存。
 
 ## 3. 事实优先级
 
@@ -522,7 +522,7 @@ Pack opening unavailable: Content directory was not found: .../Content
 新对话不要重新做大范围架构研究，按以下顺序开始：
 
 1. 重新检查 `git status`、分支、Unity 进程和 Site 当前 latest。
-2. 完整读取 `vibe-coding`；审查并引入/项目化 Unity 官方 `ui-uitk`，单独验证和提交。
+2. 完整读取 `vibe-coding`，按本机技能登记审查及验证该游戏的 `ui-uitk`；仓库仅记录来源、版本和验证结果。
 3. 实现 P0-B：正式 Release 构建与静态审计，先不上传。
 4. 实现 P0-C：Site stable gate，确保测试包不能覆盖公开 Latest。
 5. 实现 P0-D：移除固定 Camera 比例并建立 Safe Area。
