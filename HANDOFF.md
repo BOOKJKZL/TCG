@@ -20,7 +20,8 @@ python -X utf8 .agents/skills/studio-ops/scripts/studio_ops.py --project-root . 
 - 稳定产品、数据、语言与发布约束：[project-contract.md](Docs/Workflow/project-contract.md)。
 - 实现与验证：[vibe-coding](.agents/skills/vibe-coding/SKILL.md)。
 - Unity UI Toolkit：按[本机技能登记](Docs/Workflow/ui-toolkit-skill.md)读取本游戏的技能和移动端契约。
-- [2026-08-08 交接摘要](Docs/Workflow/archive/handoff-2026-08-08.md)记录了当时的手机问题、测试包与修正路线。
+- 历史故障、旧路线及旧源码/设备快照：[2026-08-08 交接摘要与原文索引](Docs/Workflow/archive/handoff-2026-08-08.md)。只读取与当前问题相关章节；其中“当前”“下一步”“完整读取”及自动提交指令属于历史快照，不能覆盖当前任务。
 
+历史重点索引：产品决定 §4，手机故障 §7，UI 建议 §8，旧路线 §9，发布标准 §10，旧工作区快照 §12，源码入口 §13。旧路线中哪些步骤尚未完成需对照当前事项和产物，不能从历史列表直接判断。
 
 当前保留：Cloudflare R2 迁移暂停；先用既有 Site 流程。无准确发布批准不上传，未执行的真机/质量验收不标通过。Git 与共享工作区规则见 [AGENTS.md](AGENTS.md)。
