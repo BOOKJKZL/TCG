@@ -151,22 +151,24 @@ namespace Gacha.Domain
 
         private static string DrawFromPool(WeightedPool pool, HashSet<string> exclusions, IGachaRandomSource random)
         {
-            WeightedPoolEntry[] available = pool.Entries
-                .Where(entry => exclusions == null || !exclusions.Contains(entry.PrintingId))
-                .ToArray();
-            if (available.Length == 0)
+            IReadOnlyList<WeightedPoolEntry> available = exclusions == null
+                ? pool.Entries
+                : pool.Entries.Where(entry => !exclusions.Contains(entry.PrintingId)).ToArray();
+            if (available.Count == 0)
                 throw new GachaRuleException($"Pool '{pool.Id}' has no available entries after duplicate filtering.");
 
             double scale = available.Max(entry => entry.Weight);
             double totalWeight = available.Sum(entry => entry.Weight / scale);
             double roll = Math.Max(0d, Math.Min(0.999999999999d, random.Value)) * totalWeight;
             double cumulative = 0d;
-            foreach (WeightedPoolEntry entry in available)
+            int count = available.Count;
+            for (int index = 0; index < count; index++)
             {
+                WeightedPoolEntry entry = available[index];
                 cumulative += entry.Weight / scale;
                 if (roll < cumulative) return entry.PrintingId;
             }
-            return available[available.Length - 1].PrintingId;
+            return available[count - 1].PrintingId;
         }
 
         private static void ValidateAgainstCatalog(UniversalCatalog catalog, ProductDrawRules rules)
