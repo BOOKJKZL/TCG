@@ -1453,6 +1453,16 @@ public sealed class CollectionViewController : MonoBehaviour
         SetVisible(detailImageRecovery, failed);
         detailSheet.Root.EnableInClassList("collection-detail-sheet--missing-art", failed);
         detailImageManageAction.SetEnabled(failed && !navigationRequested && !destroyed);
+        if (state != AsyncCardImageState.Ready)
+            return;
+
+        // A detail retry can fill the cache while the original grid tile still shows an error.
+        // Reuse that texture without rebuilding the list or playing another retry cue.
+        foreach (AsyncCardImageView image in imageViews)
+        {
+            if (image.State == AsyncCardImageState.Failed && image.Printing?.Id == detailImage.Printing.Id)
+                image.Bind(image.Printing);
+        }
     }
 
     private void RebuildDetailLanguageSwitcher()

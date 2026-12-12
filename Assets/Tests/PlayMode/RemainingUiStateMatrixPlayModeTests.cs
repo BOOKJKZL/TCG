@@ -34,6 +34,7 @@ namespace Gacha.Tests.PlayMode
         private bool originalMotion, originalHaptics, originalSound;
         private float originalSpeed;
         private UniversalCatalog catalog;
+        private MatrixImages images;
         private MemoryInventory inventory;
         private MemoryPackages packages;
         private PackageFactory factory;
@@ -50,6 +51,7 @@ namespace Gacha.Tests.PlayMode
             originalSound = UIFeedbackService.SoundEnabled;
             originalSpeed = UIFeedbackService.AnimationSpeed;
             catalog = CreateCatalog();
+            images = new MatrixImages();
             inventory = new MemoryInventory();
             packages = new MemoryPackages();
             factory = new PackageFactory(packages);
@@ -59,7 +61,7 @@ namespace Gacha.Tests.PlayMode
             ApplicationServices.Configure(
                 new CatalogSession(new CatalogProvider(catalog)),
                 new LanguageSelectionService(new Preferences(), new[] { "en", "zh", "ja" }),
-                images: new MissingImages(),
+                images: images,
                 productRules: new UniformSimulationRuleProvider(2),
                 experienceSettings: new ExperienceSettingsService(new Preferences()),
                 contentPackageOperations: factory,
@@ -104,6 +106,56 @@ namespace Gacha.Tests.PlayMode
             if (originalLocale != null)
                 LocalizationSettings.SelectedLocale = originalLocale;
             UIFeedbackService.Configure(originalMotion, originalHaptics, originalSpeed, originalSound);
+        }
+
+        [UnityTest]
+        public IEnumerator Home_ExitActionsStayInOneColumnWhenOpenSheetResizesAtDoubleFont()
+        {
+            var scale = new TestFontScaleSource();
+            using var font = MobileTypography.OverrideSourceForTests(scale);
+            yield return Load("002_MainMenuScene", "MainMenuController", new LayoutCase("en", 720, 1600));
+            Component controller = Controller("MainMenuController");
+            var home = Property<MobileHomePresenter>(controller, "HomePresenter");
+            int exits = 0;
+            SetField(controller, "quitOverrideForTests", new Action(() => exits++));
+            try
+            {
+                var dialog = home.ExitConfirmation;
+                foreach (string locale in new[] { "en", "zh", "ja" })
+                {
+                    LocalizationSettings.SelectedLocale = LocalizationSettings.AvailableLocales.Locales.Single(
+                        entry => entry.Identifier.Code == locale);
+                    yield return LocalizationSettings.StringDatabase.GetTableAsync(CardUiText.TableName,
+                        LocalizationSettings.SelectedLocale);
+                    Assert.That(Invoke<bool>(controller, "TryHandleBack"), Is.True);
+                    foreach (int height in new[] { 1600, 840, 1600 })
+                    {
+                        viewport = new LayoutViewport(home.Document, new LayoutCase(locale, 720, height));
+                        viewport.Bind(home.Shell);
+                        viewport.Bind(dialog.Sheet);
+                        scale.Set(height == 840 ? 2f : 1f);
+                        yield return Settle();
+                        Assert.That(dialog.IsVisible, Is.True);
+                        Rect cancel = dialog.Cancel.Root.worldBound;
+                        Rect confirm = dialog.Confirm.Root.worldBound;
+                        Assert.That(dialog.Sheet.Actions.resolvedStyle.flexWrap, Is.EqualTo(Wrap.NoWrap));
+                        Assert.That(confirm.xMin, Is.EqualTo(cancel.xMin).Within(1f));
+                        Assert.That(confirm.yMin, Is.GreaterThanOrEqualTo(cancel.yMax - 1f));
+                        yield return Reach(dialog.Cancel.Root);
+                        yield return Reach(dialog.Confirm.Root);
+                        Assert.That(dialog.Sheet.Scroll.scrollOffset.x, Is.EqualTo(0f).Within(1f));
+                        ReleaseViewport();
+                    }
+                    Assert.That(Invoke<bool>(controller, "TryHandleBack"), Is.True);
+                    Assert.That(dialog.IsVisible, Is.False);
+                }
+                Assert.That(exits, Is.Zero);
+            }
+            finally
+            {
+                ReleaseViewport();
+                SetField(controller, "quitOverrideForTests", null);
+            }
         }
 
         [UnityTest]
@@ -166,6 +218,38 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(ApplicationServices.Languages.RequestedContentLanguageId, Is.EqualTo("ja"));
                 ReleaseViewport();
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Collection_RetryInDetails_RepairsTheSameGridTileWithoutRebuilding()
+        {
+            SetStatic("CollectionViewController", "CatalogOverride", CreateCatalog(withArtPaths: true));
+            var sample = new LayoutCase("ja", 720, 1600);
+            yield return Load("004_CollectionScene", "CollectionViewController", sample);
+            Component controller = Controller("CollectionViewController");
+            yield return Ready(controller);
+            BindViewport(controller, sample);
+            Assert.That(Invoke<bool>(controller, "OpenSet", "matrix-set"), Is.True);
+            var list = Root(controller).Q<ListView>("card-list");
+            yield return Until(() => list.Q("async-card-image")?.ClassListContains("is-failed") == true,
+                "the grid reports the missing printing");
+            VisualElement thumbnail = list.Q("async-card-image");
+            Assert.That(Invoke<bool>(controller, "ShowPrintingDetails", "matrix-printing-ja"), Is.True);
+            var detail = Field<AsyncCardImageView>(controller, "detailImage");
+            yield return Until(() => detail.State == AsyncCardImageState.Failed, "missing detail art");
+
+            var texture = new Texture2D(2, 2);
+            images.RestoredPng = texture.EncodeToPNG();
+            Object.Destroy(texture);
+            detail.Retry();
+            yield return Until(() => detail.State == AsyncCardImageState.Ready, "detail retry succeeded");
+            yield return Until(() => thumbnail.ClassListContains("is-ready"), "same grid image recovered");
+            yield return Reach(Root(controller).Q<VisualElement>("details-close-button"));
+            Tap(Root(controller).Q<VisualElement>("details-close-button"));
+            yield return Settle();
+            Assert.That(list.Q("async-card-image"), Is.SameAs(thumbnail));
+            Assert.That(thumbnail.ClassListContains("is-ready"), Is.True);
+            Assert.That(ApplicationServices.Languages.RequestedContentLanguageId, Is.EqualTo("ja"));
         }
 
         [UnityTest]
@@ -658,7 +742,7 @@ namespace Gacha.Tests.PlayMode
         private static Dictionary<string, string> Names(string english = "A long collection title with room for readable actions") =>
             new Dictionary<string, string> { ["en"] = english, ["ja"] = LongJapanese, ["zh"] = "长名称收藏扩展包与可读的确认操作", ["zh-cn"] = "长名称收藏扩展包与可读的确认操作" };
 
-        private static UniversalCatalog CreateCatalog()
+        private static UniversalCatalog CreateCatalog(bool withArtPaths = false)
         {
             var languages = new[] { "en", "ja", "zh-cn" }.Select(id => new LanguageDefinition(id, Names(id))).ToArray();
             var game = new GameDefinition("matrix-game", Names(), languages.Select(language => language.Id));
@@ -667,7 +751,8 @@ namespace Gacha.Tests.PlayMode
             var rarity = new RarityDefinition("matrix-rare", game.Id, Names("Rare"), 1);
             var variant = new VariantDefinition("matrix-foil", game.Id, Names("Foil"));
             var printings = languages.Select(language => new PrintingDefinition("matrix-printing-" + language.Id,
-                item.Id, new PrintingIdentity(game.Id, set.Id, "001", language.Id, variant.Id), rarity.Id, Names())).ToArray();
+                item.Id, new PrintingIdentity(game.Id, set.Id, "001", language.Id, variant.Id), rarity.Id, Names(),
+                imageRelativePath: withArtPaths ? $"matrix-{language.Id}.png" : null)).ToArray();
             var product = new ProductDefinition("matrix-product", game.Id, set.Id, Names(), "booster", printings.Select(printing => printing.Id));
             return new UniversalCatalog(languages, new[] { game }, new[] { set }, new[] { item }, new[] { rarity },
                 new[] { variant }, printings, new[] { product });
@@ -709,10 +794,13 @@ namespace Gacha.Tests.PlayMode
                 return Task.FromResult(Fail ? ContentPackageCatalogLoadResult.Failure(Sentinel) : ContentPackageCatalogLoadResult.Success(Catalog));
             }
         }
-        private sealed class MissingImages : IContentImageSource
+        private sealed class MatrixImages : IContentImageSource
         {
+            public byte[] RestoredPng;
             public Task<ContentImageLoadResult> LoadAsync(string path, string expectedSha256 = null, CancellationToken cancellationToken = default) =>
-                Task.FromResult(ContentImageLoadResult.Failure(ContentImageLoadStatus.NotFound, path, "Matrix intentionally has no card artwork."));
+                Task.FromResult(path == "matrix-ja.png" && RestoredPng != null
+                    ? ContentImageLoadResult.Success(path, RestoredPng, expectedSha256)
+                    : ContentImageLoadResult.Failure(ContentImageLoadStatus.NotFound, path, "Matrix intentionally has no card artwork."));
         }
         private sealed class PreviewImage : IContentImageSource
         {

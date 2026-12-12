@@ -589,6 +589,14 @@
     color: var(--home-secondary);
 }
 
+.game-exit-confirmation .mobile-layout--compact .mobile-sheet__actions {
+    flex-wrap: nowrap;
+}
+
+.game-exit-confirmation .mobile-layout--compact .mobile-sheet__action-slot {
+    flex-shrink: 0;
+}
+
 .home-showcase .game-exit-confirmation .mobile-sheet__action-slot,
 .collection-theme .game-exit-confirmation .mobile-sheet__action-slot {
     margin-left: 0;
