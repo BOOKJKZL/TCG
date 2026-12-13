@@ -150,18 +150,28 @@ namespace Gacha.Domain
                     byPrinting.Add(member.Id, group);
             }
 
-            foreach (IGrouping<string, PrintingDefinition> candidate in source
-                         .Where(value => !byPrinting.ContainsKey(value.Id))
-                         .GroupBy(AutomaticKey, StringComparer.Ordinal)
-                         .OrderBy(value => value.Key, StringComparer.Ordinal))
+            // Both IDs may contain '|'. Only the pair identifies a card across languages.
+            var identities = source
+                .Where(value => !byPrinting.ContainsKey(value.Id))
+                .GroupBy(value => (value.ItemId, value.Identity.VariantId));
+
+            // Reserve existing public IDs first. Even a singleton can share the old name of a newly split pair.
+            var groupsByName = identities
+                .GroupBy(group => group.Key.ItemId + "|" + group.Key.VariantId, StringComparer.Ordinal)
+                .Where(bucket => bucket.Any(group => group.Count() > 1))
+                .OrderBy(bucket => bucket.Count() > 1)
+                .ThenBy(bucket => bucket.Key, StringComparer.Ordinal);
+            foreach (var bucket in groupsByName)
             {
-                PrintingDefinition[] members = candidate.ToArray();
-                bool onePerLanguage = members
-                    .GroupBy(value => value.Identity.LanguageId, StringComparer.OrdinalIgnoreCase)
-                    .All(value => value.Count() == 1);
-                if (members.Length > 1 && onePerLanguage)
+                foreach (var group in bucket.OrderBy(value => value.Key.ItemId, StringComparer.Ordinal))
                 {
-                    AddAutomaticGroup(candidate.Key, members, result, byPrinting);
+                    if (group.Count() < 2)
+                        continue;
+                    bool onePerLanguage = group
+                        .GroupBy(value => value.Identity.LanguageId, StringComparer.OrdinalIgnoreCase)
+                        .All(language => language.Count() == 1);
+                    if (onePerLanguage)
+                        AddAutomaticGroup(bucket.Key, group, result, byPrinting);
                 }
             }
 
@@ -242,7 +252,7 @@ namespace Gacha.Domain
         {
             if (singletonGroups.TryGetValue(printing.Id, out PrintingLanguageGroup existing))
                 return existing;
-            string id = UniqueId(SingletonPrefix + printing.Id, multiLanguageGroups);
+            string id = SingletonId(printing.Id);
             var group = new PrintingLanguageGroup(
                 id,
                 new[] { printing },
@@ -254,8 +264,23 @@ namespace Gacha.Domain
             return group;
         }
 
-        private static string AutomaticKey(PrintingDefinition printing) =>
-            printing.ItemId + "|" + printing.Identity.VariantId;
+        private string SingletonId(string printingId)
+        {
+            string preferred = SingletonPrefix + printingId;
+            if (!multiLanguageGroups.ContainsKey(preferred))
+                return preferred;
+
+            // An explicit group owns the preferred ID. Reserve other lazy singletons regardless of lookup order.
+            for (int suffix = 2; ; suffix++)
+            {
+                string candidate = printingId + "|" + suffix;
+                if (printingsById.ContainsKey(candidate) && !groupsByPrinting.ContainsKey(candidate))
+                    continue;
+                string id = SingletonPrefix + candidate;
+                if (!multiLanguageGroups.ContainsKey(id))
+                    return id;
+            }
+        }
 
         private static string UniqueId(string preferred, IDictionary<string, PrintingLanguageGroup> groups)
         {

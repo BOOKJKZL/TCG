@@ -162,6 +162,160 @@ public sealed class PrintingLanguageGroupRuntimeTests
         Assert.That(loaded.Catalog.PrintingLanguageGroups, Has.Count.EqualTo(1));
     }
 
+    [TestCase("left|center", "right", "left", "center|right")]
+    [TestCase("left|", "right", "left", "|right")]
+    [TestCase("item", "normal", "item", "holo")]
+    [TestCase("item", "normal", "Item", "normal")]
+    [TestCase("item", "normal", "item", "Normal")]
+    public void AutomaticGroups_NeverSwitchBetweenDistinctIdentitiesWithTheSameName(
+        string firstItem, string firstVariant, string secondItem, string secondVariant)
+    {
+        PrintingDefinition english = Printing("x-en", firstItem, firstVariant, "en");
+        PrintingDefinition japanese = Printing("y-ja", secondItem, secondVariant, "ja");
+        PrintingLanguageIndex index = Index(new[] { english, japanese });
+
+        Assert.That(index.Select("x-en", "ja"), Is.SameAs(english));
+        Assert.That(index.Select("y-ja", "de", "en-US"), Is.SameAs(japanese));
+        Assert.That(index.GetGroup("x-en").HasMultipleLanguages, Is.False);
+        Assert.That(index.Groups["single|x-en"], Is.SameAs(index.GetGroup("x-en")));
+        Assert.That(index.Groups["single|y-ja"], Is.SameAs(index.GetGroup("y-ja")));
+    }
+
+    [Test]
+    public void AutomaticGroups_SplitCollidingPairsWithoutRenamingAnExistingSuffixedGroup()
+    {
+        PrintingDefinition[] cards =
+        {
+            Printing("x-en", "left|center", "right", "en"),
+            Printing("x-zh", "left|center", "right", "zh-cn"),
+            Printing("y-en", "left", "center|right", "en"),
+            Printing("y-ja", "left", "center|right", "ja"),
+            Printing("z-en", "left", "center|right|2", "en"),
+            Printing("z-ja", "left", "center|right|2", "ja")
+        };
+        PrintingLanguageIndex index = Index(cards);
+        PrintingLanguageIndex reversed = Index(cards.Reverse().ToArray());
+
+        Assert.That(index.Select("x-en", "ja", "zh_CN").Id, Is.EqualTo("x-zh"));
+        Assert.That(index.Select("x-en", "zh").Id, Is.EqualTo("x-zh"));
+        Assert.That(index.Select("y-en", "ja-JP").Id, Is.EqualTo("y-ja"));
+        Assert.That(index.Select("y-en", "zh-cn").Id, Is.EqualTo("y-en"));
+        Assert.That(index.GetGroup("z-en").Id, Is.EqualTo("auto|left|center|right|2"));
+        Assert.That(index.Groups, Has.Count.EqualTo(3));
+        foreach (PrintingDefinition card in cards)
+        {
+            string groupId = index.GetGroup(card.Id).Id;
+            Assert.That(reversed.GetGroup(card.Id).Id, Is.EqualTo(groupId));
+            Assert.That(index.Groups[groupId].Printings, Does.Contain(card));
+        }
+    }
+
+    [Test]
+    public void AutomaticGroups_ReserveReviewedMembersAndPreserveLegacyIds()
+    {
+        PrintingDefinition[] cards =
+        {
+            Printing("en", "item|1", "foil", "en"),
+            Printing("ja", "item|1", "foil", "ja"),
+            Printing("zh", "item|1", "foil", "zh-cn"),
+            Printing("reviewed", "regional", "special", "ja")
+        };
+        const string legacyId = "auto|item|1|foil";
+        Assert.That(Index(cards).GetGroup("en").Id, Is.EqualTo(legacyId));
+        var reviewed = new PrintingLanguageGroupDefinition(
+            legacyId, new[] { "zh", "reviewed" }, PrintingLanguageMatchMethod.ManualOverride,
+            1d, PrintingLanguageReviewStatus.Reviewed);
+        PrintingLanguageIndex index = Index(cards, reviewed);
+
+        Assert.That(index.Select("zh", "ja").Id, Is.EqualTo("reviewed"));
+        Assert.That(index.Groups[legacyId].ReviewStatus, Is.EqualTo(PrintingLanguageReviewStatus.Reviewed));
+        Assert.That(index.GetGroup("en").Id, Is.EqualTo(legacyId + "|2"));
+        Assert.That(index.Select("en", "zh-cn", "ja").Id, Is.EqualTo("ja"));
+    }
+
+    [Test]
+    public void AutomaticGroups_NewlySeparatedPairKeepsExistingLabelsWhenOnlyOneSideCanSwitch()
+    {
+        const string name = "auto|left|center|right";
+        var reviewed = new PrintingLanguageGroupDefinition(
+            name, new[] { "a", "b" }, PrintingLanguageMatchMethod.ManualOverride, 1d);
+        PrintingLanguageIndex index = Index(new[]
+        {
+            Printing("a", "regional", "foil", "en"),
+            Printing("b", "regional", "foil", "ja"),
+            Printing("x-en", "left|center", "right", "en"),
+            Printing("y-en", "left", "center|right", "en"),
+            Printing("y-ja", "left", "center|right", "ja"),
+            Printing("z-en", "left", "center|right|2", "en"),
+            Printing("z-ja", "left", "center|right|2", "ja")
+        }, reviewed);
+
+        Assert.That(index.GetGroup("a").Id, Is.EqualTo(name));
+        Assert.That(index.GetGroup("z-en").Id, Is.EqualTo(name + "|2"));
+        Assert.That(index.GetGroup("y-en").Id, Is.EqualTo(name + "|3"));
+        Assert.That(index.Select("y-en", "ja").Id, Is.EqualTo("y-ja"));
+        Assert.That(index.Select("x-en", "ja").Id, Is.EqualTo("x-en"));
+    }
+
+    [Test]
+    public void AutomaticGroups_DuplicateLanguageOnlyDisablesItsOwnPair()
+    {
+        PrintingLanguageIndex index = Index(new[]
+        {
+            Printing("x-en", "left|center", "right", "en"),
+            Printing("x-en2", "left|center", "right", "en"),
+            Printing("x-ja", "left|center", "right", "ja"),
+            Printing("y-en", "left", "center|right", "en"),
+            Printing("y-ja", "left", "center|right", "ja")
+        });
+
+        Assert.That(index.Select("x-ja", "en").Id, Is.EqualTo("x-ja"));
+        Assert.That(index.Select("y-ja", "en").Id, Is.EqualTo("y-en"));
+        Assert.That(index.Groups, Has.Count.EqualTo(4));
+    }
+
+    [Test]
+    public void SplitSingletons_DoNotClaimEachOthersIdsWhenAnExplicitGroupUsesThePrefix()
+    {
+        var reviewed = new PrintingLanguageGroupDefinition(
+            "single|x", new[] { "a", "b" }, PrintingLanguageMatchMethod.ManualOverride, 1d);
+        PrintingLanguageIndex index = Index(new[]
+        {
+            Printing("x", "left|center", "right", "en"),
+            Printing("x|2", "left", "center|right", "ja"),
+            Printing("a", "regional", "foil", "en"),
+            Printing("b", "regional", "foil", "ja")
+        }, reviewed);
+
+        Assert.That(index.GetGroup("x").Id, Is.EqualTo("single|x|3"));
+        Assert.That(index.GetGroup("x|2").Id, Is.EqualTo("single|x|2"));
+        Assert.That(index.Groups["single|x"], Is.SameAs(index.GetGroup("a")));
+        Assert.That(index.Groups, Has.Count.EqualTo(3));
+    }
+
+    private static readonly Dictionary<string, string> SharedNames =
+        new Dictionary<string, string> { ["en"] = "Same name" };
+
+    private static PrintingDefinition Printing(string id, string item, string variant, string language) =>
+        new PrintingDefinition(id, item, new PrintingIdentity("game", "set", id, language, variant),
+            "rare", SharedNames);
+
+    private static PrintingLanguageIndex Index(
+        PrintingDefinition[] cards, params PrintingLanguageGroupDefinition[] groups)
+    {
+        string[] languages = cards.Select(card => card.Identity.LanguageId).Distinct().ToArray();
+        return new UniversalCatalog(
+            languages.Select(id => new LanguageDefinition(id, SharedNames)),
+            new[] { new GameDefinition("game", SharedNames, languages) },
+            new[] { new SetDefinition("set", "game", SharedNames) },
+            cards.Select(card => card.ItemId).Distinct()
+                .Select(id => new CollectibleItemDefinition(id, "game", SharedNames, "card")),
+            new[] { new RarityDefinition("rare", "game", SharedNames, 1) },
+            cards.Select(card => card.Identity.VariantId).Distinct()
+                .Select(id => new VariantDefinition(id, "game", SharedNames)),
+            cards, Array.Empty<ProductDefinition>(), groups).PrintingLanguages;
+    }
+
     private static MultilingualIdentityCompilationReport IdentityReport()
     {
         var cards = new List<MultilingualIdentityCardResult>

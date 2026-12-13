@@ -18,12 +18,63 @@ public static class CloudSaveServiceWrapper
     private const string LegacyInventoryKey = "inventory";
     private const string LegacyGoldKey = "gold";
 
-    public static bool IsReady =>
-        UnityServices.State == ServicesInitializationState.Initialized &&
-        AuthenticationService.Instance.IsSignedIn;
+    // Only the latest read in the current login may authorize an upload.
+    // An account can sign out and back in with the very same profile and player id.
+    private sealed class CloudRead
+    {
+        public readonly (string Profile, string PlayerId) Identity;
+        public bool Succeeded;
+
+        public CloudRead((string, string) identity) => Identity = identity;
+    }
+
+    private static CloudRead currentRead;
+    private static IAuthenticationService observedAuthentication;
+
+#if UNITY_EDITOR
+    internal static Func<(string Profile, string PlayerId)> IdentityOverride;
+    internal static Func<Task<CloudInventoryLoadResult>> ReadOverride;
+    internal static Func<Dictionary<string, object>, Task> WriteOverride;
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    internal static void InvalidateSession()
+    {
+        currentRead = null;
+        if (observedAuthentication == null) return;
+        observedAuthentication.SignedOut -= InvalidateSession;
+        observedAuthentication.Expired -= InvalidateSession;
+        observedAuthentication = null;
+    }
+
+    private static (string Profile, string PlayerId) CurrentIdentity()
+    {
+#if UNITY_EDITOR
+        if (IdentityOverride != null) return IdentityOverride();
+#endif
+        if (UnityServices.State != ServicesInitializationState.Initialized)
+            return default;
+        var authentication = AuthenticationService.Instance;
+        if (!authentication.IsSignedIn || authentication.IsExpired)
+            return default;
+        return (authentication.Profile, authentication.PlayerId);
+    }
+
+    private static bool TryGetIdentity(out (string Profile, string PlayerId) identity)
+    {
+        identity = CurrentIdentity();
+        if (currentRead != null && currentRead.Identity != identity)
+            InvalidateSession();
+        return !string.IsNullOrWhiteSpace(identity.Profile) && !string.IsNullOrWhiteSpace(identity.PlayerId);
+    }
+
+    public static bool IsReady => TryGetIdentity(out _);
 
     public static async Task<bool> InitializeAsync()
     {
+#if UNITY_EDITOR
+        if (IdentityOverride != null) return IsReady;
+#endif
         try
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
@@ -40,7 +91,7 @@ public static class CloudSaveServiceWrapper
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
             }
 
-            return true;
+            return IsReady;
         }
         catch (Exception exception)
         {
@@ -49,29 +100,34 @@ public static class CloudSaveServiceWrapper
         }
     }
 
-    public static async Task<bool> SaveInventoryAsync(InventoryData inventory)
+    public static Task<bool> SaveInventoryAsync(InventoryData inventory) =>
+        GameIdentityService.IsBusy ? Task.FromResult(false) : SaveInventoryForIdentityAsync(inventory);
+
+    internal static Task<bool> SaveInventoryForIdentityAsync(InventoryData inventory) =>
+        SaveInventoryInternalAsync(inventory, resolvingConflict: false);
+
+    public static Task<bool> SaveInventoryForConflictResolutionAsync(InventoryData inventory) =>
+        SaveInventoryInternalAsync(inventory, resolvingConflict: true);
+
+    private static async Task<bool> SaveInventoryInternalAsync(InventoryData inventory, bool resolvingConflict)
     {
-        if (GameCloudConflictSession.Current.HasPending)
+        var conflicts = GameCloudConflictSession.Current;
+        if (inventory == null || !IsReady || currentRead == null || !currentRead.Succeeded ||
+            conflicts.HasPending != resolvingConflict || conflicts.IsResolving != resolvingConflict)
             return false;
-        return await SaveInventoryInternalAsync(inventory);
-    }
 
-    public static Task<bool> SaveInventoryForConflictResolutionAsync(InventoryData inventory)
-    {
-        return SaveInventoryInternalAsync(inventory);
-    }
-
-    private static async Task<bool> SaveInventoryInternalAsync(InventoryData inventory)
-    {
-        if (!IsReady || inventory == null)
-            return false;
-
+        var read = currentRead;
         try
         {
             string json = JsonUtility.ToJson(inventory.ToSnapshot());
             var data = new Dictionary<string, object> { { SnapshotKey, json } };
-            await CloudSaveService.Instance.Data.Player.SaveAsync(data);
-            return true;
+#if UNITY_EDITOR
+            if (IdentityOverride != null)
+                await WriteOverride(data);
+            else
+#endif
+                await CloudSaveService.Instance.Data.Player.SaveAsync(data);
+            return IsReady && currentRead == read;
         }
         catch (Exception exception)
         {
@@ -82,62 +138,82 @@ public static class CloudSaveServiceWrapper
 
     public static async Task<CloudInventoryLoadResult> LoadInventoryAsync()
     {
-        if (!IsReady)
+        InvalidateSession();
+        if (!TryGetIdentity(out var identity))
             return CloudInventoryLoadResult.Failed();
 
+        var read = currentRead = new CloudRead(identity);
+#if UNITY_EDITOR
+        if (IdentityOverride == null)
+#endif
+        {
+            observedAuthentication = AuthenticationService.Instance;
+            observedAuthentication.SignedOut += InvalidateSession;
+            observedAuthentication.Expired += InvalidateSession;
+        }
         try
         {
-            var keys = new HashSet<string>
-            {
-                SnapshotKey,
-                PreviousSnapshotKey,
-                OlderSnapshotKey,
-                LegacyInventoryKey,
-                LegacyGoldKey
-            };
-            var results = await CloudSaveService.Instance.Data.Player.LoadAsync(keys);
-
-            if (results.TryGetValue(SnapshotKey, out var snapshotItem))
-            {
-                string json = snapshotItem.Value.GetAs<string>();
-                InventorySnapshot snapshot = JsonUtility.FromJson<InventorySnapshot>(json);
-                return CloudInventoryLoadResult.Success(InventoryData.FromSnapshot(snapshot));
-            }
-
-            if (results.TryGetValue(PreviousSnapshotKey, out var previousSnapshotItem))
-            {
-                string json = previousSnapshotItem.Value.GetAs<string>();
-                InventorySnapshot snapshot = JsonUtility.FromJson<InventorySnapshot>(json);
-                return CloudInventoryLoadResult.Success(InventoryData.FromSnapshot(snapshot));
-            }
-
-            if (results.TryGetValue(OlderSnapshotKey, out var olderSnapshotItem))
-            {
-                string json = olderSnapshotItem.Value.GetAs<string>();
-                InventorySnapshot snapshot = JsonUtility.FromJson<InventorySnapshot>(json);
-                return CloudInventoryLoadResult.Success(InventoryData.FromSnapshot(snapshot));
-            }
-
-            // One-time migration from the old two-key cloud format.
-            bool hasLegacyData = results.ContainsKey(LegacyInventoryKey) || results.ContainsKey(LegacyGoldKey);
-            if (!hasLegacyData)
-                return CloudInventoryLoadResult.Empty();
-
-            var legacy = new InventoryData();
-            if (results.TryGetValue(LegacyInventoryKey, out var inventoryItem))
-            {
-                legacy.Cards = inventoryItem.Value.GetAs<Dictionary<string, int>>() ??
-                    throw new InvalidOperationException("The legacy cloud inventory is missing its card counts.");
-            }
-            if (results.TryGetValue(LegacyGoldKey, out var goldItem))
-                legacy.Gold = goldItem.Value.GetAs<int>();
-            return CloudInventoryLoadResult.Success(InventoryData.FromSnapshot(legacy.ToSnapshot()));
+            CloudInventoryLoadResult result;
+#if UNITY_EDITOR
+            if (IdentityOverride != null)
+                result = await ReadOverride();
+            else
+#endif
+                result = await ReadInventoryAsync();
+            if (!IsReady || currentRead != read || result == null || !result.Succeeded ||
+                (result.Found && result.Data == null))
+                return CloudInventoryLoadResult.Failed();
+            read.Succeeded = true;
+            return result;
         }
         catch (Exception exception)
         {
             Debug.LogWarning($"Cloud load failed; continuing with the local save. {exception.Message}");
             return CloudInventoryLoadResult.Failed();
         }
+    }
+
+    private static async Task<CloudInventoryLoadResult> ReadInventoryAsync()
+    {
+        var keys = new HashSet<string>
+        {
+            SnapshotKey,
+            PreviousSnapshotKey,
+            OlderSnapshotKey,
+            LegacyInventoryKey,
+            LegacyGoldKey
+        };
+        var results = await CloudSaveService.Instance.Data.Player.LoadAsync(keys);
+
+        if (results.TryGetValue(SnapshotKey, out var snapshotItem) ||
+            results.TryGetValue(PreviousSnapshotKey, out snapshotItem) ||
+            results.TryGetValue(OlderSnapshotKey, out snapshotItem))
+            return ReadSnapshot(snapshotItem.Value.GetAs<string>());
+
+        // One-time migration from the old two-key cloud format.
+        bool hasLegacyData = results.ContainsKey(LegacyInventoryKey) || results.ContainsKey(LegacyGoldKey);
+        if (!hasLegacyData)
+            return CloudInventoryLoadResult.Empty();
+
+        var legacy = new InventoryData();
+        if (results.TryGetValue(LegacyInventoryKey, out var inventoryItem))
+        {
+            legacy.Cards = inventoryItem.Value.GetAs<Dictionary<string, int>>() ??
+                throw new InvalidOperationException("The legacy cloud inventory is missing its card counts.");
+        }
+        if (results.TryGetValue(LegacyGoldKey, out var goldItem))
+            legacy.Gold = goldItem.Value.GetAs<int>();
+        return CloudInventoryLoadResult.Success(InventoryData.FromSnapshot(legacy.ToSnapshot()));
+    }
+
+    private static CloudInventoryLoadResult ReadSnapshot(string json)
+    {
+        // A present but unreadable key is not an empty cloud.
+        if (string.IsNullOrWhiteSpace(json)) return CloudInventoryLoadResult.Failed();
+        var snapshot = JsonUtility.FromJson<InventorySnapshot>(json);
+        return snapshot == null
+            ? CloudInventoryLoadResult.Failed()
+            : CloudInventoryLoadResult.Success(InventoryData.FromSnapshot(snapshot));
     }
 }
 

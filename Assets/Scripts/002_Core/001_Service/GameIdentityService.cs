@@ -349,6 +349,9 @@ public sealed class UnityGameIdentityBackend : IGameIdentityBackend
 
     public async Task RestoreProfileAsync(string previousProfile)
     {
+        // Local progress has already rolled back. Revoke the other player's
+        // read even if restoring authentication itself fails.
+        CloudSaveServiceWrapper.InvalidateSession();
         IAuthenticationService authentication = AuthenticationService.Instance;
         if (authentication.IsSignedIn)
             authentication.SignOut(false);
@@ -411,7 +414,7 @@ public sealed class UnityGameIdentityPlayerTarget : IGameIdentityPlayerTarget
     public void Apply(PlayerRecoveryState state) => recoveryTarget.Apply(state);
     public Task<CloudInventoryLoadResult> LoadCloudAsync() => CloudSaveServiceWrapper.LoadInventoryAsync();
     public Task<bool> SaveCloudAsync(InventoryData inventory) =>
-        CloudSaveServiceWrapper.SaveInventoryForConflictResolutionAsync(inventory);
+        CloudSaveServiceWrapper.SaveInventoryForIdentityAsync(inventory);
     public InventoryConflictPreparation PrepareConflict(InventoryData local, InventoryData cloud, bool cloudFound) =>
         GameCloudConflictSession.Current.Prepare(local, cloud, cloudFound);
 }
@@ -450,9 +453,9 @@ public static class GameIdentityService
             return GameIdentityConnectResult.SetupRequired(error);
 
         isBusy = true;
-        Changed?.Invoke();
         try
         {
+            Changed?.Invoke();
             IGameIdentityPlayerTarget target;
             try
             {
