@@ -224,6 +224,52 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator FilteredSummary_CountsEachPrintingOnceAndRefreshesAfterMarkSeen()
+        {
+            Type type = FindControllerType();
+            PropertyInfo catalogOverride = StaticProperty(type, "CatalogOverride");
+            PropertyInfo storeOverride = StaticProperty(type, "CollectionProgressStoreOverride");
+            object oldCatalog = catalogOverride.GetValue(null);
+            object oldStore = storeOverride.GetValue(null);
+            var progress = new MemoryCollectionProgressStore();
+            progress.Set("home-printing-001", 3, true);
+            progress.Set("home-printing-002", 1, false);
+            try
+            {
+                catalogOverride.SetValue(null, HomePlayModeTests.FixtureCatalog());
+                storeOverride.SetValue(null, progress);
+                HomeSceneRequest.Clear();
+                yield return SceneManager.LoadSceneAsync("004_CollectionScene", LoadSceneMode.Single);
+                Component controller = FindController(type);
+                yield return WaitUntilReady(controller);
+                Invoke(controller, "OpenSet", "home-set");
+                VisualElement root = controller.GetComponent<UIDocument>().rootVisualElement;
+                Label summary = root.Q<Label>("card-count");
+                TextField search = root.Q<TextField>("card-search");
+
+                // No matching rows means only the full-set summary needs progress reads.
+                search.value = "no-card-matches-this";
+                int before = progress.ReadCount;
+                Invoke(controller, "SetNewOnlyFilter", true);
+                Assert.That(progress.ReadCount - before, Is.EqualTo(3));
+                Assert.That(summary.text, Is.EqualTo(CardUiText.Format("collection.summary.filtered", 0, 2, 3, 1)));
+
+                search.value = string.Empty;
+                Invoke(controller, "SetOwnedOnlyFilter", true);
+                Assert.That(summary.text, Is.EqualTo(CardUiText.Format("collection.summary.filtered", 1, 2, 3, 1)));
+                Invoke(controller, "ShowPrintingDetails", "home-printing-001");
+                yield return null;
+                Assert.That(summary.text, Is.EqualTo(CardUiText.Format("collection.summary.filtered", 0, 2, 3, 0)));
+                Assert.That(GetProperty(controller, "DetailPrintingId"), Is.EqualTo("home-printing-001"));
+            }
+            finally
+            {
+                storeOverride.SetValue(null, oldStore);
+                catalogOverride.SetValue(null, oldCatalog);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CollectionScene_UsesSafeVirtualizedGridAndRealTouchActions()
         {
             Type controllerType = FindControllerType();
@@ -1054,6 +1100,8 @@ namespace Gacha.Tests.PlayMode
             private readonly Dictionary<string, CollectionItemProgress> progress =
                 new Dictionary<string, CollectionItemProgress>(StringComparer.Ordinal);
 
+            public int ReadCount { get; private set; }
+
             public void Set(string printingId, int count, bool isNew)
             {
                 progress[printingId] = new CollectionItemProgress(printingId, count, isNew);
@@ -1061,6 +1109,7 @@ namespace Gacha.Tests.PlayMode
 
             public CollectionItemProgress GetProgress(string printingId)
             {
+                ReadCount++;
                 return progress.TryGetValue(printingId, out CollectionItemProgress value)
                     ? value
                     : new CollectionItemProgress(printingId, 0, false);

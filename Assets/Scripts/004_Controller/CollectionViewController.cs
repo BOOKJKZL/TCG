@@ -1247,7 +1247,8 @@ public sealed class CollectionViewController : MonoBehaviour
     private void ApplyFilters(bool animate, bool hideDetails = true)
     {
         CancelSearchRefresh();
-        IEnumerable<PrintingDefinition> query = CurrentSetCards;
+        IReadOnlyList<PrintingDefinition> setCards = CurrentSetCards;
+        IEnumerable<PrintingDefinition> query = setCards;
         if (!string.IsNullOrWhiteSpace(searchQuery))
         {
             query = query.Where(printing =>
@@ -1289,7 +1290,18 @@ public sealed class CollectionViewController : MonoBehaviour
                 cards[index],
                 index + 1 < cards.Count ? cards[index + 1] : null));
         }
-        cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
+
+        int ownedCount = 0;
+        int newCount = 0;
+        for (int index = 0; index < setCards.Count; index++)
+        {
+            CollectionItemProgress progress = Progress(setCards[index]);
+            if (progress.IsOwned)
+                ownedCount++;
+            if (progress.IsNew)
+                newCount++;
+        }
+        cardCount.text = FormatFilteredCardCount(cards.Count, setCards.Count, ownedCount, newCount);
         bool noMatches = cards.Count == 0;
         bool enteringNoMatches = noMatches && filterEmptyPanel.ClassListContains("is-hidden");
         SetVisible(filterEmptyPanel, noMatches);
