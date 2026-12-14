@@ -213,7 +213,8 @@ if ($SelfTest) {
 Assert-PackageId -Value $PackageId
 $resolvedApk = $null
 if (-not $SkipInstall) {
-    $resolvedApk = (Resolve-Path (Join-Path $repoRoot $ApkPath)).Path
+    $candidate = if ([IO.Path]::IsPathRooted($ApkPath)) { $ApkPath } else { Join-Path $repoRoot $ApkPath }
+    $resolvedApk = (Resolve-Path -LiteralPath $candidate).Path
 }
 $contentSource = $null
 $remoteConfiguration = $null
@@ -233,6 +234,8 @@ if ($ValidateOnly) {
     exit 0
 }
 
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) { Assert-StudioRun -Resources 'build:gacha-android' }
 $adb = Resolve-AdbPath
 $devices = & $adb devices -l
 Assert-LastExitCode -Message "ADB could not enumerate Android devices."
@@ -242,6 +245,10 @@ if ($connected.Count -ne 1) {
 }
 
 $serial = ($connected[0].Trim() -split "\s+", 2)[0]
+if ($studioManaged) {
+    Assert-StudioRun -Resources 'build:gacha-android' -Serial $serial -Adb $adb
+    if ($PackageId -cne 'com.personal.universalgacha') { throw 'Only the registered smoke package is permitted.' }
+}
 
 if ($SkipInstall) {
     $installedPackage = & $adb -s $serial shell pm path $PackageId
@@ -273,11 +280,13 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if ($ResetDownloadedContent) {
+    Assert-StudioContinue
     & $adb -s $serial shell rm -rf "$deviceRoot/Content" "$deviceRoot/ContentDownloads"
     Assert-LastExitCode -Message "Could not reset the app's downloaded content directories."
 }
 
 if ($ContentMode -eq "Local") {
+    Assert-StudioContinue
     $deviceContent = "$deviceRoot/Content"
     & $adb -s $serial shell mkdir -p $deviceContent
     Assert-LastExitCode -Message "Could not create the app content directory."
@@ -285,12 +294,14 @@ if ($ContentMode -eq "Local") {
     Assert-LastExitCode -Message "Private content transfer failed."
 }
 else {
+    Assert-StudioContinue
     & $adb -s $serial push $remoteConfiguration "$deviceRoot/remote-content.json"
     Assert-LastExitCode -Message "Remote content configuration transfer failed."
 }
 
 & $adb -s $serial shell am force-stop $PackageId
 Assert-LastExitCode -Message "Could not stop the app before its configured launch."
+Assert-StudioContinue
 Start-SmokeApp -Adb $adb -Serial $serial -PackageId $PackageId -GraphicsArgument $graphicsArgument
 
 $modeSummary = if ($ContentMode -eq "Local") {

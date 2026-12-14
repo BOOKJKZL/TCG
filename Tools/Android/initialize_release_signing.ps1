@@ -336,6 +336,11 @@ if ($SelfTest) {
     exit 0
 }
 
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) {
+    Assert-StudioRun -Resources 'interface:gacha-signing'
+    if ($BuildCandidate) { Assert-StudioReleaseRun }
+}
 if ([string]::IsNullOrWhiteSpace($KeyAlias) -or $KeyAlias -notmatch '^[a-z0-9][a-z0-9._-]{2,63}$') {
     throw "KeyAlias must contain 3-64 lowercase ASCII letters, digits, dot, underscore, or hyphen."
 }
@@ -383,6 +388,7 @@ try {
     [Environment]::SetEnvironmentVariable("TCG_ANDROID_KEY_PASSWORD", $password, "Process")
 
     if (-not $UseExisting) {
+        Assert-StudioContinue
         foreach ($target in $targets) {
             $directory = Split-Path -Parent $target
             [IO.Directory]::CreateDirectory($directory) | Out-Null
@@ -433,6 +439,7 @@ try {
     Write-Output "Offline backup remains unconfirmed; do not treat this as release custody completion."
 
     if ($BuildCandidate) {
+        Assert-StudioContinue
         & (Join-Path $PSScriptRoot "build_release_apk.ps1") `
             -VersionName $VersionName `
             -VersionCode $VersionCode `

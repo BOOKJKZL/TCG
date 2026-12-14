@@ -14,6 +14,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) { Assert-StudioRun }
 . (Join-Path $PSScriptRoot "remote_content_configuration.ps1")
 . (Join-Path $PSScriptRoot "unity_test_result.ps1")
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -657,7 +659,7 @@ native-code: 'arm64-v8a'
         }
     }
     finally {
-        if (Test-Path -LiteralPath $fixtureRoot) {
+        if (-not $studioManaged -and (Test-Path -LiteralPath $fixtureRoot)) {
             Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
         }
     }
@@ -773,6 +775,7 @@ if ($null -ne $adb) {
 }
 $connectedEnvironmentType = ""
 if ($serials.Count -eq 1) {
+    if ($studioManaged) { Assert-StudioRun -Serial $serials[0] -Adb $adb }
     $qemuQuery = Invoke-AdbCommand $adb @("-s", $serials[0], "shell", "getprop", "ro.kernel.qemu")
     if ($qemuQuery.ExitCode -eq 0 -and ($qemuQuery.Output -join "").Trim() -eq "1") {
         $connectedEnvironmentType = "emulator"

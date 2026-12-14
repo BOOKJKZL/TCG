@@ -16,6 +16,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) { Assert-StudioReleaseRun }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $publishedLatestUrl = "https://universal-gacha-content.jiejingleek.chatgpt.site/api/releases/android/latest.json"
 
@@ -121,6 +123,11 @@ foreach ($entry in $environment.GetEnumerator()) {
 $fileVersion = [regex]::Replace($VersionName, '[^0-9A-Za-z.-]', '-')
 $outputPath = Join-Path $repoRoot "Builds\Android\Release\UniversalGachaSimulator-release-$fileVersion+$VersionCode.apk"
 $logPath = Join-Path $repoRoot "Builds\Android\Release\build-$fileVersion+$VersionCode.log"
+if ($studioManaged) {
+    $outputPath = Join-Path $env:STUDIO_OUTPUT_DIR "Builds/Android/Release/UniversalGachaSimulator-release-$fileVersion+$VersionCode.apk"
+    $logPath = Join-Path $env:STUDIO_LOG_DIR "build-$fileVersion+$VersionCode.log"
+    Assert-StudioRun -OutputPath $outputPath -LogPath $logPath
+}
 $reportPath = [IO.Path]::ChangeExtension($outputPath, ".release-audit.json")
 [IO.Directory]::CreateDirectory((Split-Path -Parent $outputPath)) | Out-Null
 # Unity rewrites PlayerSettings and generates files under Assets during import and build.
@@ -131,8 +138,10 @@ $buildProject = Join-Path $tempRoot $projectName
 New-Item -ItemType Directory -Path $buildProject -ErrorAction Stop | Out-Null
 try {
     foreach ($directory in @("Assets", "Packages", "ProjectSettings")) {
+        Assert-StudioContinue
         Copy-Item -LiteralPath (Join-Path $repoRoot $directory) -Destination $buildProject -Recurse -Force
     }
+    if ($studioManaged) { Assert-StudioRun -Project $buildProject }
     foreach ($entry in $environment.GetEnumerator()) {
         [Environment]::SetEnvironmentVariable($entry.Key, [string]$entry.Value, "Process")
     }
@@ -158,6 +167,7 @@ try {
     if (-not (Test-Path -LiteralPath $builtApk -PathType Leaf)) {
         throw "Unity reported success without producing the release APK."
     }
+    Assert-StudioContinue
     Copy-Item -LiteralPath $builtApk -Destination $outputPath -Force
 }
 finally {
@@ -171,7 +181,7 @@ finally {
         [IO.Path]::GetFileName($resolvedProject) -ne $projectName) {
         throw "Unexpected release scratch directory: $resolvedProject"
     }
-    Remove-Item -LiteralPath $resolvedProject -Recurse -Force
+    if (-not $studioManaged) { Remove-Item -LiteralPath $resolvedProject -Recurse -Force }
 }
 
 & (Join-Path $PSScriptRoot "audit_release_apk.ps1") `

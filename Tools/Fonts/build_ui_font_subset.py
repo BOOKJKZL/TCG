@@ -9,7 +9,9 @@ renamed because it is a modified subset.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import sys
 from pathlib import Path
 
 from fontTools import subset
@@ -60,6 +62,13 @@ def rename_modified_font(font: TTFont) -> None:
 
 
 def build(source_font: Path, output_font: Path, repo_root: Path) -> None:
+    game = Path(__file__).resolve().parents[2]
+    managed = game.parent.name == "001_Games" or os.getenv("STUDIO_RESOURCE_RUN")
+    if managed:
+        sys.path.insert(0, str(game.parents[1] / ".agents/skills/studio-ops/scripts"))
+        import game_run
+        target = {"write_path": output_font} if output_font.is_relative_to(game) else {"output": output_font}
+        game_run.validate("universal-gacha-simulator", **target)
     codepoints = collect_ui_codepoints(repo_root)
     font = TTFont(source_font)
     if "fvar" in font:
@@ -84,6 +93,8 @@ def build(source_font: Path, output_font: Path, repo_root: Path) -> None:
     subsetter.subset(font)
     rename_modified_font(font)
 
+    if managed:
+        game_run.check_stop()
     output_font.parent.mkdir(parents=True, exist_ok=True)
     font.save(output_font)
     print(f"Wrote {output_font} with {len(codepoints)} UI codepoints ({output_font.stat().st_size} bytes).")
@@ -97,7 +108,7 @@ def main() -> None:
     arguments = parser.parse_args()
     build(
         arguments.source_font.resolve(),
-        arguments.output_font.resolve(),
+        arguments.output_font.absolute(),
         arguments.repo_root.resolve(),
     )
 

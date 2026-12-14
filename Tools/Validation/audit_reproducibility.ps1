@@ -6,6 +6,10 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) {
+    if ($SkipSite) { Assert-StudioRun } else { Assert-StudioRun -Resources 'build:gacha-site' }
+}
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $siteRelativeRoot = "Cloud/TCGContentSite"
 
@@ -16,6 +20,7 @@ function Invoke-NativeCapture {
         [string]$WorkingDirectory
     )
 
+    Assert-StudioContinue
     Push-Location $WorkingDirectory
     try {
         $previousPreference = $ErrorActionPreference
@@ -63,7 +68,7 @@ $npmVersion = (Invoke-NativeCapture "npm" @("--version") $repoRoot).output -join
 $innerCommit = Get-GitValue @("rev-parse", "HEAD")
 $innerBranch = Get-GitValue @("rev-parse", "--abbrev-ref", "HEAD")
 $innerWorktreeResult = Invoke-NativeCapture "git" @("worktree", "list") $repoRoot
-$innerStatusResult = Invoke-NativeCapture "git" @("status", "--porcelain=v1") $repoRoot
+$innerStatusResult = Invoke-NativeCapture "git" @("--no-optional-locks", "status", "--porcelain=v1") $repoRoot
 if ($innerWorktreeResult.exitCode -ne 0 -or $innerStatusResult.exitCode -ne 0) {
     throw "Could not inspect the inner repository worktrees and status."
 }
@@ -177,7 +182,7 @@ if (-not $SkipSite) {
         }
     }
     finally {
-        if ($KeepTemp) {
+        if ($KeepTemp -or $studioManaged) {
             $report.tempRoot = $tempRoot
         }
         elseif (Test-Path -LiteralPath $tempRoot) {

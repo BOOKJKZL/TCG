@@ -5,6 +5,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) {
+    if (-not $ReportPath) { $ReportPath = Join-Path $env:STUDIO_OUTPUT_DIR 'remote-release-audit.json' }
+    Assert-StudioRun -OutputPath $ReportPath
+}
 Add-Type -AssemblyName System.Net.Http
 
 function Assert-True {
@@ -115,7 +120,8 @@ try {
         authorizationHeaderUsed = $false
         valid = $true
     }
-    $report | ConvertTo-Json -Depth 4 | Set-Content -Path $ReportPath -Encoding UTF8
+    Assert-StudioContinue
+    $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     $report | ConvertTo-Json -Depth 4
 }
 finally {

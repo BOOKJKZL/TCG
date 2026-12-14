@@ -18,6 +18,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) { Assert-StudioRun }
 . (Join-Path $PSScriptRoot "../Validation/unity_test_result.ps1")
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $workId = "WI-20260830-016"
@@ -80,6 +82,7 @@ function Invoke-WaitingProcess {
         [string]$Executable,
         [string[]]$Arguments
     )
+    Assert-StudioContinue
     $process = Start-Process `
         -FilePath $Executable `
         -ArgumentList $Arguments `
@@ -305,7 +308,7 @@ function Invoke-SelfTest {
         Write-Output "Self-test passed: 5/5"
     }
     finally {
-        if (Test-Path -LiteralPath $testRoot) {
+        if (-not $studioManaged -and (Test-Path -LiteralPath $testRoot)) {
             Remove-Item -LiteralPath $testRoot -Recurse -Force
         }
     }
@@ -316,6 +319,17 @@ if ($SelfTest) {
     return
 }
 
+if ($studioManaged) {
+    $workId = $studioWorkId
+    if (-not $ScratchRoot) { $ScratchRoot = Join-Path $env:TEMP $workId }
+    if (-not $EvidenceDirectory) { $EvidenceDirectory = Join-Path $env:STUDIO_OUTPUT_DIR 'clean-unity' }
+    Assert-StudioRun -Resources 'unity','build:gacha-clean' -TempPath $ScratchRoot -OutputPath $EvidenceDirectory
+    # The complete EditMode suite asserts the product name even when signing is skipped.
+    Assert-StudioProductIdentity
+    if (-not $SkipReleaseBuild) {
+        Assert-StudioReleaseRun
+    }
+}
 if ([string]::IsNullOrWhiteSpace($ScratchRoot)) {
     throw "ScratchRoot is required."
 }
@@ -414,6 +428,11 @@ $fileVersion = [regex]::Replace($VersionName, '[^0-9A-Za-z.-]', '-')
 $apkPath = Join-Path $checkoutPath "Builds\Android\Release\UniversalGachaSimulator-release-$fileVersion+$VersionCode.apk"
 $apkAuditPath = [IO.Path]::ChangeExtension($apkPath, ".release-audit.json")
 $buildLogPath = Join-Path $checkoutPath "Builds\Android\Release\build-$fileVersion+$VersionCode.log"
+if ($studioManaged) {
+    $apkPath = Join-Path $env:STUDIO_OUTPUT_DIR "Builds/Android/Release/UniversalGachaSimulator-release-$fileVersion+$VersionCode.apk"
+    $apkAuditPath = [IO.Path]::ChangeExtension($apkPath, ".release-audit.json")
+    $buildLogPath = Join-Path $env:STUDIO_LOG_DIR "build-$fileVersion+$VersionCode.log"
+}
 $summaryPath = Join-Path $evidenceFullPath "clean-unity-pipeline-summary.json"
 $summary = [ordered]@{
     schemaVersion = 1
@@ -445,7 +464,9 @@ try {
     $null = $archiveOutput
     $summary.archiveSha256 = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     Expand-Archive -LiteralPath $archivePath -DestinationPath $checkoutPath
-    Remove-Item -LiteralPath $archivePath -Force
+    if ($studioManaged) {
+        Assert-StudioRun -Project $checkoutPath
+    } else { Remove-Item -LiteralPath $archivePath -Force }
     Copy-PrivateDirectory $privateImportsFullPath $checkoutPrivateImportsPath
     $summary.privateInputs.imports.injected = $true
     foreach ($name in @('snapshot', 'artwork', 'links')) {
@@ -547,7 +568,7 @@ finally {
         Copy-EvidenceIfPresent $item.Source $evidenceFullPath $item.Name | Out-Null
     }
 
-    if (Test-Path -LiteralPath $scratchFullPath) {
+    if (-not $studioManaged -and (Test-Path -LiteralPath $scratchFullPath)) {
         try {
             Remove-Item -LiteralPath $scratchFullPath -Recurse -Force
         }
@@ -559,6 +580,10 @@ finally {
         }
     }
     $summary.scratchRemoved = -not (Test-Path -LiteralPath $scratchFullPath)
+    if ($studioManaged) {
+        $summary['checksBeforeCleanupPassed'] = $summary.valid
+        $summary['scratchReview'] = 'Retained for studio review. Contains private inputs.'
+    }
     if (-not $summary.scratchRemoved) {
         $summary.valid = $false
         if ([string]::IsNullOrWhiteSpace([string]$summary.error)) {
@@ -588,6 +613,7 @@ finally {
 if ($null -ne $capturedFailure) {
     throw $capturedFailure
 }
+if (-not $summary.valid) { throw "Clean audit awaits verified scratch retirement. See $summaryPath." }
 
 Write-Output "Clean Unity pipeline passed for commit $sourceCommitFull."
 Write-Output "Evidence: $evidenceFullPath"

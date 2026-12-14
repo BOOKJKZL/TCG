@@ -215,6 +215,8 @@ if ($SelfTest) {
 }
 
 Add-Type -AssemblyName System.Net.Http
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) { Assert-StudioRun -Resources 'interface:gacha-release' }
 if (-not $ApkPath) { throw "-ApkPath is required; smoke/default artifacts are never inferred." }
 if (-not $VersionName) { throw "-VersionName is required and must match the audited APK." }
 if ($VersionCode -le 0) { throw "-VersionCode is required and must be a positive integer." }
@@ -286,9 +288,11 @@ if (Test-StableManifestIdentity $publishedManifest $sha256 $apk.Length $VersionN
 }
 
 if (-not $AuditReportPath) {
-    $AuditReportPath = [IO.Path]::ChangeExtension($apkFullPath, '.release-audit.json')
+    $AuditReportPath = if ($studioManaged) { Join-Path $env:STUDIO_OUTPUT_DIR 'publish.release-audit.json' }
+        else { [IO.Path]::ChangeExtension($apkFullPath, '.release-audit.json') }
 }
 $auditReportFullPath = Resolve-RepoPath $AuditReportPath
+if ($studioManaged) { Assert-StudioRun -OutputPath $auditReportFullPath }
 $auditStartedUtc = [DateTime]::UtcNow
 $powerShellExecutable = (Get-Process -Id $PID).Path
 $auditScript = Join-Path $PSScriptRoot 'audit_release_apk.ps1'
@@ -328,6 +332,7 @@ $client = [System.Net.Http.HttpClient]::new($handler)
 $client.Timeout = [TimeSpan]::FromMinutes(15)
 try {
     $adminUri = [Uri]::new($siteBaseUri, 'api/admin/releases/android')
+    Assert-StudioContinue
     $result = Invoke-ApkUpload $client $adminUri $credential.publisherToken $apkFullPath $VersionName $VersionCode $sha256 $auditBase64 $releaseNotesBase64
     $manifest = Invoke-PublicVerification $client $siteBaseUri $sha256 $apk.Length $VersionName $VersionCode $certificateSha256 $ReleaseNotes
     Write-Output "APK publication passed: reused=$($result.reused), previousDeleted=$($result.previousReleaseDeleted), download='$([Uri]::new($siteBaseUri, [string]$manifest.downloadUrl))'."

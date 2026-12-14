@@ -12,6 +12,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
+if ($studioManaged) { Assert-StudioRun }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -279,7 +281,7 @@ Signer #2 certificate SHA-256 digest: 11:22:33:44
     }
     finally {
         $resolvedFixture = [IO.Path]::GetFullPath($fixtureRoot)
-        if ($resolvedFixture.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase) -and
+        if (-not $studioManaged -and $resolvedFixture.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase) -and
             (Split-Path -Leaf $resolvedFixture) -like 'gacha-release-audit-*' -and
             (Test-Path -LiteralPath $resolvedFixture)) {
             $writer = $null
@@ -334,9 +336,11 @@ if (-not (Test-Path -LiteralPath $apkFullPath -PathType Leaf)) {
     throw "Release APK was not found: $apkFullPath"
 }
 $reportFullPath = if ([string]::IsNullOrWhiteSpace($ReportPath)) {
-    [IO.Path]::ChangeExtension($apkFullPath, ".release-audit.json")
+    if ($studioManaged) { Join-Path $env:STUDIO_OUTPUT_DIR 'release-audit.json' }
+    else { [IO.Path]::ChangeExtension($apkFullPath, ".release-audit.json") }
 }
 else { Resolve-RepoPath $ReportPath }
+if ($studioManaged) { Assert-StudioRun -OutputPath $reportFullPath }
 
 $aapt = Resolve-AndroidBuildTool "aapt.exe"
 $apksigner = Resolve-AndroidBuildTool "apksigner.bat"
@@ -418,6 +422,7 @@ $reportDirectory = Split-Path -Parent $reportFullPath
 if (-not [string]::IsNullOrWhiteSpace($reportDirectory)) {
     [IO.Directory]::CreateDirectory($reportDirectory) | Out-Null
 }
+Assert-StudioContinue
 [IO.File]::WriteAllText(
     $reportFullPath,
     ($report | ConvertTo-Json -Depth 7),

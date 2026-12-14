@@ -17,6 +17,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '../studio_run.ps1')
 
 $packageId = "com.personal.universalgacha"
 $activityName = "com.unity3d.player.UnityPlayerGameActivity"
@@ -37,6 +38,7 @@ function Invoke-NativeText {
         [string]$FailureMessage = "Native command failed"
     )
 
+    Assert-StudioContinue
     $output = & $FilePath @Arguments 2>&1 | Out-String
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) {
@@ -388,6 +390,20 @@ Assert-Condition (Test-Path -LiteralPath $UnityPath -PathType Leaf) "Unity.exe w
 $resolvedAdbPath = Resolve-AdbPath -RequestedPath $AdbPath -RequestedUnityPath $UnityPath
 $resolvedAaptPath = Resolve-AaptPath -RequestedUnityPath $UnityPath
 $artifactPath = Join-Path $resolvedProjectPath $artifactRelativePath
+$sourceRoot = $resolvedProjectPath
+if ($studioManaged) {
+    $sourceRoot = $studioGameRoot.FullName
+    Assert-StudioRun -Resources 'build:gacha-android' -Serial $Serial -Adb $resolvedAdbPath
+    if (-not $SkipBuild) {
+        Assert-StudioRun -Project $resolvedProjectPath -TestIdentity
+    }
+    if (-not $EvidenceDirectory) { $EvidenceDirectory = Join-Path $env:STUDIO_OUTPUT_DIR 'EmulatorPreflight' }
+    if (-not $BuildLogPath) { $BuildLogPath = Join-Path $env:STUDIO_LOG_DIR 'emulator-preflight.log' }
+    Assert-StudioRun -OutputPath $EvidenceDirectory -LogPath $BuildLogPath
+    if ((Test-Path -LiteralPath $EvidenceDirectory) -or (Test-Path -LiteralPath $BuildLogPath)) {
+        throw 'Use a new evidence directory and log for each invocation.'
+    }
+}
 $timestamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMddTHHmmssZ")
 if ([string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
     $EvidenceDirectory = Join-Path $resolvedProjectPath "TestResults/EmulatorPreflight/$timestamp"
@@ -445,11 +461,11 @@ $checks = [ordered]@{
 
 try {
     $sourceCommit = Invoke-NativeText -FilePath "git.exe" `
-        -Arguments @("-C", $resolvedProjectPath, "rev-parse", "HEAD") -FailureMessage "Could not resolve source commit"
-    & git.exe -C $resolvedProjectPath diff --quiet --
+        -Arguments @("-C", $sourceRoot, "rev-parse", "HEAD") -FailureMessage "Could not resolve source commit"
+    & git.exe -C $sourceRoot diff --quiet --
     $sourceContentDiff = ($LASTEXITCODE -ne 0)
     $sourceStatusText = Invoke-NativeText -FilePath "git.exe" `
-        -Arguments @("-C", $resolvedProjectPath, "status", "--porcelain=v2") -FailureMessage "Could not inspect source status"
+        -Arguments @("--no-optional-locks", "-C", $sourceRoot, "status", "--porcelain=v2") -FailureMessage "Could not inspect source status"
     $sourceStatusEntries = @($sourceStatusText -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
     $devicesText = Invoke-NativeText -FilePath $resolvedAdbPath -Arguments @("devices", "-l") `
@@ -503,7 +519,8 @@ try {
                     $_
                 }
             })
-            $unityProcess = Start-Process -FilePath $UnityPath -ArgumentList $quotedUnityArguments `
+            Assert-StudioContinue
+            $unityProcess = Start-Process -FilePath $UnityPath -ArgumentList $quotedUnityArguments -WindowStyle Hidden `
                 -Wait -PassThru
             $unityExitCode = $unityProcess.ExitCode
         }
@@ -546,6 +563,7 @@ try {
         "Recovered ADB target no longer advertises x86_64 ABI."
     $checks.postBuildDeviceReady = $true
 
+    if ($studioManaged) { Assert-StudioRun -Resources 'build:gacha-android' -Serial $Serial -Adb $resolvedAdbPath }
     $checks.upgradeInstallPreservedData = Install-PreflightApk $resolvedAdbPath $Serial $packageId $artifactPath
 
     $packageDump = Invoke-Adb $resolvedAdbPath $Serial @("shell", "dumpsys", "package", $packageId)
@@ -641,7 +659,7 @@ catch {
 finally {
     foreach ($relativePath in $knownGeneratedRelativePaths) {
         $generatedPath = Join-Path $resolvedProjectPath $relativePath
-        if (-not $generatedPathExistedBefore[$relativePath] -and
+        if (-not $studioManaged -and -not $generatedPathExistedBefore[$relativePath] -and
             (Test-Path -LiteralPath $generatedPath -PathType Leaf)) {
             try {
                 Remove-Item -LiteralPath $generatedPath -Force
@@ -660,10 +678,10 @@ finally {
         }
     }
     try {
-        & git.exe -C $resolvedProjectPath diff --quiet --
+        & git.exe -C $sourceRoot diff --quiet --
         $sourcePostBuildContentDiff = ($LASTEXITCODE -ne 0)
         $sourcePostBuildStatusText = Invoke-NativeText -FilePath "git.exe" `
-            -Arguments @("-C", $resolvedProjectPath, "status", "--porcelain=v2") `
+            -Arguments @("--no-optional-locks", "-C", $sourceRoot, "status", "--porcelain=v2") `
             -FailureMessage "Could not inspect post-build source status"
         $sourcePostBuildStatusEntries = @(
             $sourcePostBuildStatusText -split "`r?`n" |
@@ -701,6 +719,8 @@ finally {
         authoritative = $false
         releaseGateEligible = $false
         worktreeUsed = $false
+        studioRun = $env:STUDIO_RESOURCE_RUN
+        separateValidationProject = $sourceRoot -ne $resolvedProjectPath
         source = [ordered]@{
             commit = $sourceCommit
             contentDiff = $sourceContentDiff
