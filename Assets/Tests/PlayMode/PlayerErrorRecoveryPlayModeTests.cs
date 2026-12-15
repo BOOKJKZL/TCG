@@ -240,11 +240,24 @@ namespace Gacha.Tests.PlayMode
             }
         }
 
+        private sealed class NoInstallFactory : IContentPackageInstallCoordinatorFactory
+        {
+            public int Calls { get; private set; }
+
+            public ContentPackageInstallCoordinator Create(ContentPackageCatalog catalog, string packageId)
+            {
+                Calls++;
+                throw new InvalidOperationException("A catalog refresh must not start installation.");
+            }
+        }
+
         [UnityTest]
         public IEnumerator ContentRefreshFailure_FilterCannotReviveTheStaleCatalog()
         {
             var provider = new SuccessThenFailurePackageCatalogProvider();
+            var factory = new NoInstallFactory();
             ContentManagementController.CatalogProviderOverride = provider;
+            ContentManagementController.OperationFactoryOverride = factory;
             try
             {
                 yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
@@ -273,9 +286,11 @@ namespace Gacha.Tests.PlayMode
                     Is.EqualTo(DisplayStyle.None));
                 AssertFailureShell(root, "content-error-retry", "content-error-home");
                 Assert.That(provider.Calls, Is.EqualTo(2));
+                Assert.That(factory.Calls, Is.Zero);
             }
             finally
             {
+                ContentManagementController.OperationFactoryOverride = null;
                 ContentManagementController.CatalogProviderOverride = null;
             }
         }
