@@ -485,7 +485,7 @@ namespace Gacha.Presentation
         private bool queueCompletionNotified;
         private bool bindingWifiOnly;
         private bool cellularConfirmationArmed;
-        private bool mobileAuthorizedForBatch;
+        private ContentPackageSelectionSummary mobileBatchConsent;
         private readonly HashSet<string> mobileAuthorizedPackages =
             new HashSet<string>(StringComparer.Ordinal);
         private string pendingCellularPackageId;
@@ -614,8 +614,8 @@ namespace Gacha.Presentation
                 CreateInstallQueue();
             }
             queueCompletionNotified = false;
-            mobileAuthorizedForBatch =
-                downloadPreflight?.NetworkType == ContentNetworkType.MobileData;
+            mobileBatchConsent = downloadPreflight?.NetworkType == ContentNetworkType.MobileData
+                ? selectionSummary : null;
             installQueue.EnqueueSelection(selectedPackageIds);
             UIFeedbackService.Play(FeedbackCue.DownloadStart);
             if (queueSnapshot?.Paused == true)
@@ -636,9 +636,51 @@ namespace Gacha.Presentation
 
         public bool ResumeInstallQueue()
         {
-            if (installQueue == null || queueSnapshot == null || !queueSnapshot.Paused)
+            ContentPackageInstallQueue queue = installQueue;
+            ContentPackageSelectionSummary pending = PendingQueueSelection(queue?.Current);
+            if (pending == null || downloadPolicy == null)
                 return false;
-            return StartSelectedPackages();
+            if (selectionSummary != null && pending.PackageIds.SequenceEqual(selectionSummary.PackageIds))
+                return PrepareBatchDownload() && ResumePendingQueue(queue, pending, downloadPreflight);
+
+            // The player may have cleared or changed the selection after the queue paused.
+            ContentDownloadPreflightResult result = downloadPolicy.Evaluate(pending);
+            if (result.Status != ContentDownloadPreflightStatus.CellularConfirmationRequired)
+                return ResumePendingQueue(queue, pending, result);
+            if (confirmationPresenter == null || confirmationPresenter.IsVisible)
+                return false;
+            ShowDownloadConfirmation(pending, result, pending.PackageIds, () =>
+            {
+                if (!ReferenceEquals(queue, installQueue))
+                    return;
+                ContentPackageSelectionSummary current = PendingQueueSelection(queue.Current);
+                if (current != null && current.PackageIds.SequenceEqual(pending.PackageIds))
+                    ResumePendingQueue(queue, current, downloadPolicy.Evaluate(current, true));
+            });
+            return false;
+        }
+
+        private ContentPackageSelectionSummary PendingQueueSelection(ContentPackageQueueSnapshot snapshot)
+        {
+            if (snapshot?.Paused != true || snapshot.RunningCount != 0)
+                return null;
+            return SummarizeQueueRetry(snapshot.Items
+                .Where(item => item.State == ContentPackageQueueItemState.Paused ||
+                               item.State == ContentPackageQueueItemState.Queued)
+                .Select(item => item.PackageId).ToArray());
+        }
+
+        private bool ResumePendingQueue(ContentPackageInstallQueue queue,
+            ContentPackageSelectionSummary pending, ContentDownloadPreflightResult result)
+        {
+            if (!result.CanStart)
+                return false;
+            mobileBatchConsent = result.NetworkType == ContentNetworkType.MobileData ? pending : null;
+            cellularConfirmationArmed = false;
+            queueCompletionNotified = false;
+            UIFeedbackService.Play(FeedbackCue.DownloadStart);
+            _ = queue.ResumeAsync();
+            return true;
         }
 
         public bool RetryFailedQueueItems() => RetryQueuePackages(FailedQueuePackageIds());
@@ -677,8 +719,8 @@ namespace Gacha.Presentation
             if (!result.CanStart)
                 return false;
             queueCompletionNotified = false;
-            mobileAuthorizedForBatch =
-                result.NetworkType == ContentNetworkType.MobileData;
+            mobileBatchConsent = result.NetworkType == ContentNetworkType.MobileData
+                ? SummarizeQueueRetry(failedIds) : null;
             _ = queue.RetryFailedAsync(failedIds);
             return true;
         }
@@ -692,7 +734,7 @@ namespace Gacha.Presentation
             {
                 if (current == ContentNetworkType.WifiOrEthernet)
                 {
-                    mobileAuthorizedForBatch = false;
+                    mobileBatchConsent = null;
                     mobileAuthorizedPackages.Clear();
                 }
                 lastNetworkType = current;
@@ -701,20 +743,22 @@ namespace Gacha.Presentation
                 RefreshSelectionUi();
             }
 
-            bool pauseQueue = queueSnapshot?.RunningCount > 0 && ShouldPauseBatchForNetwork(current);
+            ContentPackageQueueSnapshot liveQueue = installQueue?.Current;
+            bool pauseQueue = liveQueue?.RunningCount > 0 && ShouldPauseBatchForNetwork(current);
             if (pauseQueue)
                 _ = installQueue.PauseAsync();
 
             var queuedRunning = new HashSet<string>(
-                queueSnapshot?.Items
+                liveQueue?.Items
                     .Where(value => value.State == ContentPackageQueueItemState.Running)
                     .Select(value => value.PackageId) ?? Array.Empty<string>(),
                 StringComparer.Ordinal);
             bool pausedSingle = false;
             foreach (KeyValuePair<string, ContentPackageInstallCoordinator> pair in operations)
             {
+                ContentPackageOperationState state = pair.Value.Current.State;
                 if (queuedRunning.Contains(pair.Key) ||
-                    pair.Value.Current.State != ContentPackageOperationState.Downloading ||
+                    (state != ContentPackageOperationState.Planning && state != ContentPackageOperationState.Downloading) ||
                     !ShouldPausePackageForNetwork(pair.Key, current))
                     continue;
                 _ = pair.Value.PauseAsync();
@@ -1241,7 +1285,7 @@ namespace Gacha.Presentation
             removalResults.Clear();
             queueCompletionNotified = false;
             cellularConfirmationArmed = false;
-            mobileAuthorizedForBatch = false;
+            mobileBatchConsent = null;
             mobileAuthorizedPackages.Clear();
             pendingCellularPackageId = null;
             ClearOperations();
@@ -1448,6 +1492,7 @@ namespace Gacha.Presentation
             if (catalog?.Find(packageId) == null)
                 throw new KeyNotFoundException("Content package is not in the active catalog: " + packageId);
             ContentPackageInstallCoordinator operation = operationFactory.Create(catalog, packageId);
+            operation.CanStartTransfer = () => CanStartPackageTransfer(packageId, operation);
             var bridge = new ContentPackageOperationUiBridge(operation, dispatcher);
             bridge.Changed += snapshot => ApplyOperation(packageId, snapshot);
             bridge.FailureReported += ReportFailure;
@@ -1614,9 +1659,11 @@ namespace Gacha.Presentation
             ContentDownloadPreflightResult retryPreflight = retrySummary == null ? null : downloadPolicy?.Evaluate(retrySummary);
             bool canRetry = retryPreflight?.CanStart == true ||
                             retryPreflight?.Status == ContentDownloadPreflightStatus.CellularConfirmationRequired;
+            ContentPackageSelectionSummary pending = PendingQueueSelection(queueSnapshot);
+            ContentDownloadPreflightResult resume = pending == null ? null : downloadPolicy?.Evaluate(pending);
             ConfigureQueueActions(
                 queueSnapshot?.RunningCount > 0,
-                queueSnapshot?.Paused == true && canAttemptDownload,
+                resume?.CanStart == true || resume?.Status == ContentDownloadPreflightStatus.CellularConfirmationRequired,
                 canRetry,
                 queueSnapshot != null && queueSnapshot.Items.Count > 0 && !queueSnapshot.IsComplete);
             if (downloadFailure?.Sheet.IsVisible == true)
@@ -1970,6 +2017,8 @@ namespace Gacha.Presentation
             pendingCellularPackageId = null;
             if (result.NetworkType == ContentNetworkType.MobileData)
                 mobileAuthorizedPackages.Add(packageId);
+            else
+                mobileAuthorizedPackages.Remove(packageId);
             return true;
         }
 
@@ -1988,6 +2037,28 @@ namespace Gacha.Presentation
             AnimateRow(row, error);
         }
 
+        private bool CanStartPackageTransfer(string packageId, ContentPackageInstallCoordinator operation)
+        {
+            if (destroyed || downloadPolicy == null || !operations.TryGetValue(packageId, out var active) ||
+                !ReferenceEquals(active, operation))
+                return false;
+
+            ContentNetworkType current = downloadPolicy.GetNetworkType();
+            ContentPackageInstallQueue queue = installQueue;
+            // UI snapshots are posted asynchronously. Use the queue that owns this attempt.
+            bool queued = queue?.Current.Items.Any(item => item.PackageId == packageId &&
+                item.State == ContentPackageQueueItemState.Running) == true;
+            if (!queued)
+                return !ShouldPausePackageForNetwork(packageId, current);
+            if (!ShouldPauseBatchForNetwork(current) &&
+                (current != ContentNetworkType.MobileData || mobileBatchConsent.PackageIds.Contains(packageId)))
+                return true;
+
+            // Stop dispatching dependents too. The queue awaits this operation, so do not await it here.
+            _ = queue.PauseAsync();
+            return false;
+        }
+
         private bool ShouldPauseBatchForNetwork(ContentNetworkType networkType)
         {
             if (networkType == ContentNetworkType.Offline ||
@@ -1995,10 +2066,10 @@ namespace Gacha.Presentation
                 return true;
             if (networkType != ContentNetworkType.MobileData)
                 return false;
-            if (!mobileAuthorizedForBatch)
+            if (mobileBatchConsent == null)
                 return true;
             return downloadPolicy.Current.WifiOnlyForLargeDownloads &&
-                   (selectionSummary?.DownloadBytes ?? 0) >=
+                   mobileBatchConsent.DownloadBytes >=
                    downloadPolicy.LargeDownloadThresholdBytes;
         }
 
@@ -2076,7 +2147,7 @@ namespace Gacha.Presentation
             {
                 downloadPolicy.SetWifiOnlyForLargeDownloads(evt.newValue);
                 cellularConfirmationArmed = false;
-                mobileAuthorizedForBatch = false;
+                mobileBatchConsent = null;
                 mobileAuthorizedPackages.Clear();
                 UIFeedbackService.Play(FeedbackCue.ButtonClick);
                 RefreshSelectionUi();
@@ -2093,7 +2164,7 @@ namespace Gacha.Presentation
         {
             ApplyDownloadPreferences(preferences);
             cellularConfirmationArmed = false;
-            mobileAuthorizedForBatch = false;
+            mobileBatchConsent = null;
             mobileAuthorizedPackages.Clear();
             RefreshSelectionUi();
         }
@@ -2158,7 +2229,7 @@ namespace Gacha.Presentation
                 return;
             queueCompletionNotified = true;
             cellularConfirmationArmed = false;
-            mobileAuthorizedForBatch = false;
+            mobileBatchConsent = null;
             if (snapshot.FailedCount == 0)
             {
                 UIFeedbackService.Play(FeedbackCue.DownloadComplete, true);
@@ -2192,7 +2263,7 @@ namespace Gacha.Presentation
             queueSnapshot = null;
             queueCompletionNotified = false;
             cellularConfirmationArmed = false;
-            mobileAuthorizedForBatch = false;
+            mobileBatchConsent = null;
             mobileAuthorizedPackages.Clear();
             pendingCellularPackageId = null;
             selectedPackageIds.Clear();
@@ -2225,6 +2296,16 @@ namespace Gacha.Presentation
         {
             if (destroyed)
                 return;
+            if (snapshot.State == ContentPackageOperationState.Succeeded ||
+                snapshot.State == ContentPackageOperationState.AlreadyCurrent ||
+                snapshot.State == ContentPackageOperationState.Cancelled ||
+                snapshot.State == ContentPackageOperationState.Failed ||
+                snapshot.State == ContentPackageOperationState.Blocked)
+            {
+                mobileAuthorizedPackages.Remove(packageId);
+                if (string.Equals(pendingCellularPackageId, packageId, StringComparison.Ordinal))
+                    pendingCellularPackageId = null;
+            }
             if (!rows.TryGetValue(packageId, out PackageRow row))
             {
                 if (snapshot.State == ContentPackageOperationState.Succeeded)
@@ -2239,16 +2320,6 @@ namespace Gacha.Presentation
             ContentPackageItemPresentation item = ContentPackageItemPresentation.Create(row.Entry, snapshot);
             ContentPackageOperationState? previous = row.LastState;
             row.LastState = snapshot.State;
-            if (snapshot.State == ContentPackageOperationState.Succeeded ||
-                snapshot.State == ContentPackageOperationState.AlreadyCurrent ||
-                snapshot.State == ContentPackageOperationState.Cancelled ||
-                snapshot.State == ContentPackageOperationState.Failed ||
-                snapshot.State == ContentPackageOperationState.Blocked)
-            {
-                mobileAuthorizedPackages.Remove(packageId);
-                if (string.Equals(pendingCellularPackageId, packageId, StringComparison.Ordinal))
-                    pendingCellularPackageId = null;
-            }
 
             string packageIdentity = string.IsNullOrWhiteSpace(row.Entry.Metadata.SetCode)
                 ? row.Entry.Package.PackageId
@@ -2364,6 +2435,8 @@ namespace Gacha.Presentation
             }
             if (result.NetworkType == ContentNetworkType.MobileData)
                 mobileAuthorizedPackages.Add(packageId);
+            else
+                mobileAuthorizedPackages.Remove(packageId);
             StartPreparedPackage(packageId);
         }
 

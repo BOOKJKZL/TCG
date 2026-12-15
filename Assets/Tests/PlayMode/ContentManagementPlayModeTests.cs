@@ -1337,6 +1337,64 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ContentScene_NetworkChangesDuringPlanningPauseBeforeTransferAndPreserveQueue()
+        {
+            var lifecycle = new Lifecycle();
+            var factory = new OperationFactory(lifecycle);
+            var network = new Network();
+            ContentManagementController.CatalogProviderOverride = new CatalogProvider(CreateCatalog());
+            ContentManagementController.OperationFactoryOverride = factory;
+            ContentManagementController.LifecycleOverride = lifecycle;
+            ContentManagementController.DownloadPolicyOverride = Policy(network);
+            ContentManagementController.QueueStateStoreOverride = new QueueStateStore();
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
+                var controller = UnityEngine.Object.FindFirstObjectByType<ContentManagementController>();
+                yield return WaitFor(() => controller.IsReady, "catalog loaded");
+
+                Assert.That(controller.StartOrRetryPackage(SuccessId), Is.True);
+                network.Type = ContentNetworkType.Offline;
+                Assert.That(controller.RefreshDownloadNetworkState(), Is.True);
+                yield return WaitFor(() => controller.GetPackageState(SuccessId) ==
+                    ContentPackageOperationState.Paused, "single paused before sending");
+                Assert.That(factory.DownloadCalls(SuccessId), Is.Zero);
+
+                network.Type = ContentNetworkType.WifiOrEthernet;
+                controller.RefreshDownloadNetworkState();
+                controller.SelectAllFilteredPackages();
+                Assert.That(controller.StartSelectedPackages(), Is.True);
+                yield return WaitFor(() => controller.QueueSnapshot?.IsComplete == true, "batch finished", 30f);
+                Assert.That(controller.QueueSnapshot.FailedCount, Is.EqualTo(1));
+                controller.ClearPackageSelection();
+                Assert.That(controller.RetryFailedQueueItems(), Is.True);
+                network.Type = ContentNetworkType.MobileData;
+                // Do not call RefreshDownloadNetworkState. The transfer must check for itself.
+                yield return WaitFor(() => controller.QueueSnapshot?.Paused == true &&
+                    controller.QueueSnapshot.RunningCount == 0, "retry paused before sending");
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+
+                network.Type = ContentNetworkType.WifiOrEthernet;
+                controller.RefreshDownloadNetworkState();
+                yield return null;
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(1));
+                Assert.That(controller.ResumeInstallQueue(), Is.True);
+                yield return WaitFor(() => controller.QueueSnapshot?.SucceededCount == 2, "retry resumed", 30f);
+                Assert.That(controller.SelectedPackageCount, Is.Zero);
+                Assert.That(factory.DownloadCalls(SuccessId), Is.EqualTo(1));
+                Assert.That(factory.DownloadCalls(RetryId), Is.EqualTo(2));
+            }
+            finally
+            {
+                ContentManagementController.CatalogProviderOverride = null;
+                ContentManagementController.OperationFactoryOverride = null;
+                ContentManagementController.LifecycleOverride = null;
+                ContentManagementController.DownloadPolicyOverride = null;
+                ContentManagementController.QueueStateStoreOverride = null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ContentScene_VirtualizesTwoThousandPackagesAndCreatesOnlyVisibleOperations()
         {
             const int packageCount = 2000;

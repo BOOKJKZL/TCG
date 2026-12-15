@@ -246,6 +246,40 @@ public sealed class ContentPackageInstallQueueTests
     }
 
     [Test]
+    public async Task Queue_TransferDeniedPausesBeforeDispatchingDependents()
+    {
+        ContentPackageCatalog catalog = Catalog(Entry("first"), Entry("parallel"), Entry("second", "first"));
+        var events = new List<string>();
+        using var factory = new Factory(new ConcurrencyProbe(), new ConcurrencyProbe(), events);
+        bool allowed = false;
+        ContentPackageInstallQueue queue = null;
+        ContentPackageInstallCoordinator Resolve(string id)
+        {
+            ContentPackageInstallCoordinator operation = factory.Create(catalog, id);
+            operation.CanStartTransfer = () =>
+            {
+                if (!allowed)
+                    _ = queue.PauseAsync();
+                return allowed;
+            };
+            return operation;
+        }
+        queue = new ContentPackageInstallQueue(catalog, factory, 2, operationResolver: Resolve);
+        queue.EnqueueSelection(new[] { "parallel", "second" });
+        ContentPackageQueueSnapshot paused = await queue.StartAsync();
+        Assert.That(paused.Paused, Is.True);
+        Assert.That(paused.Items.Count(item => item.State == ContentPackageQueueItemState.Paused), Is.EqualTo(2));
+        Assert.That(paused.QueuedCount, Is.EqualTo(1));
+        Assert.That(events, Is.Empty);
+
+        allowed = true;
+        Assert.That((await queue.ResumeAsync()).SucceededCount, Is.EqualTo(3));
+        Assert.That(events.Count(value => value == "download-start:parallel"), Is.EqualTo(1));
+        Assert.That(events.Count(value => value == "download-start:first"), Is.EqualTo(1));
+        Assert.That(events.Count(value => value == "download-start:second"), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task Queue_PauseThenResumePreservesWorkAndCompletes()
     {
         ContentPackageCatalog catalog = Catalog(Entry("first"), Entry("second"));

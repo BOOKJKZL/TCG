@@ -125,6 +125,7 @@ namespace Gacha.Application
         private string warningMessage;
         private CancellationTokenSource cancellation;
         private Task<ContentPackageOperationSnapshot> activeTask;
+        private volatile bool pauseRequested;
 
         public ContentPackageInstallCoordinator(
             ContentPackageDescriptor package,
@@ -146,6 +147,9 @@ namespace Gacha.Application
         public event Action<ContentPackageOperationSnapshot> Changed;
         public event Action<ContentPackageOperationFailure> FailureReported;
 
+        // Evaluated after the last asynchronous yield, just before starting a transfer.
+        public Func<bool> CanStartTransfer { private get; set; }
+
         public ContentPackageOperationSnapshot Current
         {
             get
@@ -159,6 +163,7 @@ namespace Gacha.Application
         {
             ContentPackageOperationSnapshot changed;
             Task<ContentPackageOperationSnapshot> result;
+            TaskCompletionSource<bool> planningPublished;
             lock (gate)
             {
                 if (IsActive(state))
@@ -168,6 +173,7 @@ namespace Gacha.Application
                     return Task.FromResult(SnapshotLocked());
 
                 attempt++;
+                pauseRequested = false;
                 state = ContentPackageOperationState.Planning;
                 plan = null;
                 installResult = null;
@@ -176,12 +182,15 @@ namespace Gacha.Application
                 warningMessage = null;
                 cancellation = new CancellationTokenSource();
                 int runAttempt = attempt;
-                activeTask = RunAsync(runAttempt, cancellation);
+                planningPublished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                activeTask = RunAsync(runAttempt, cancellation, planningPublished.Task);
                 result = activeTask;
                 changed = SnapshotLocked();
             }
 
             PublishChanged(changed);
+            // A listener may pause this attempt before a worker starts planning.
+            planningPublished.SetResult(true);
             return result;
         }
 
@@ -198,14 +207,18 @@ namespace Gacha.Application
         public async Task<ContentPackageOperationSnapshot> PauseAsync()
         {
             Task<ContentPackageOperationSnapshot> operation;
+            bool downloading;
             lock (gate)
             {
-                if (state != ContentPackageOperationState.Downloading)
+                downloading = state == ContentPackageOperationState.Downloading;
+                if (!downloading && state != ContentPackageOperationState.Planning)
                     return SnapshotLocked();
+                pauseRequested = true;
                 operation = activeTask;
             }
 
-            await downloadTask.PauseAsync();
+            if (downloading)
+                await downloadTask.PauseAsync();
             return operation == null ? Current : await operation;
         }
 
@@ -297,13 +310,16 @@ namespace Gacha.Application
 
         private async Task<ContentPackageOperationSnapshot> RunAsync(
             int runAttempt,
-            CancellationTokenSource runCancellation)
+            CancellationTokenSource runCancellation,
+            Task planningPublished)
         {
             CancellationToken token = runCancellation.Token;
-            await Task.Yield();
+            await planningPublished;
             try
             {
                 token.ThrowIfCancellationRequested();
+                if (pauseRequested)
+                    return Transition(runAttempt, ContentPackageOperationState.Paused, null, null);
                 ContentInstallPlan nextPlan = planner.Plan(package);
                 SetPlan(runAttempt, nextPlan);
 
@@ -326,8 +342,11 @@ namespace Gacha.Application
                 }
 
                 token.ThrowIfCancellationRequested();
+                if (pauseRequested)
+                    return Transition(runAttempt, ContentPackageOperationState.Paused, null, null);
                 Transition(runAttempt, ContentPackageOperationState.Downloading, null, null);
-                ContentDownloadSnapshot downloaded = await downloadTask.StartAsync();
+                ContentDownloadSnapshot downloaded = await downloadTask.StartAsync(
+                    () => !pauseRequested && (CanStartTransfer?.Invoke() ?? true));
 
                 if (downloaded.State == ContentDownloadState.Paused)
                     return Transition(runAttempt, ContentPackageOperationState.Paused, null, null);

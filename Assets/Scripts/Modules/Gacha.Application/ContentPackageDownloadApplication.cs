@@ -146,7 +146,9 @@ namespace Gacha.Application
             }
         }
 
-        public Task<ContentDownloadSnapshot> StartAsync()
+        public Task<ContentDownloadSnapshot> StartAsync() => StartAsync(null);
+
+        internal Task<ContentDownloadSnapshot> StartAsync(Func<bool> canStartTransfer)
         {
             ContentDownloadSnapshot changed;
             Task<ContentDownloadSnapshot> result;
@@ -164,7 +166,7 @@ namespace Gacha.Application
                 state = ContentDownloadState.Downloading;
                 cancellation = new CancellationTokenSource();
                 int runAttempt = attempt;
-                activeTask = RunAsync(runAttempt, cancellation);
+                activeTask = RunAsync(runAttempt, cancellation, canStartTransfer);
                 result = activeTask;
                 changed = SnapshotLocked();
             }
@@ -253,7 +255,8 @@ namespace Gacha.Application
 
         private async Task<ContentDownloadSnapshot> RunAsync(
             int runAttempt,
-            CancellationTokenSource runCancellation)
+            CancellationTokenSource runCancellation,
+            Func<bool> canStartTransfer)
         {
             CancellationToken token = runCancellation.Token;
             await Task.Yield();
@@ -270,6 +273,10 @@ namespace Gacha.Application
                 }
 
                 ReportProgress(runAttempt, existingBytes);
+                // Progress observers can pause or cancel synchronously. Never send after either.
+                if (HasStopRequest(runAttempt) || canStartTransfer?.Invoke() == false)
+                    return HandleStop(runAttempt);
+                token.ThrowIfCancellationRequested();
                 await transfer.DownloadAsync(
                     package,
                     existingBytes,

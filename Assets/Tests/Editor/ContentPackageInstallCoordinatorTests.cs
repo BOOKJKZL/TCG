@@ -19,13 +19,19 @@ public class ContentPackageInstallCoordinatorTests
     private sealed class Storage : IContentStorageProbe
     {
         public long AvailableBytes = 1000;
-        public long GetAvailableBytes() => AvailableBytes;
+        public Action OnProbe;
+        public long GetAvailableBytes()
+        {
+            OnProbe?.Invoke();
+            return AvailableBytes;
+        }
     }
 
     private sealed class Transfer : IContentPackageTransfer
     {
         public long Bytes;
         public int DownloadCalls;
+        public long LastOffset;
         public int DeleteCalls;
         public bool FailNext;
         public bool BlockNext;
@@ -41,6 +47,7 @@ public class ContentPackageInstallCoordinatorTests
             CancellationToken cancellationToken)
         {
             DownloadCalls++;
+            LastOffset = offset;
             Started.TrySetResult(true);
             if (BlockNext)
                 await Task.Delay(Timeout.Infinite, cancellationToken);
@@ -222,6 +229,97 @@ public class ContentPackageInstallCoordinatorTests
         Assert.That(transfer.DownloadCalls, Is.EqualTo(1));
         Assert.That(installer.Calls, Is.EqualTo(2));
         Assert.That(transfer.DeleteCalls, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task PlanningNotification_CanPauseBeforeAnyDownloadWork()
+    {
+        var transfer = new Transfer { Bytes = 25 };
+        var coordinator = Create(transfer, new Installer());
+        coordinator.Changed += snapshot =>
+        {
+            if (snapshot.State == ContentPackageOperationState.Planning)
+                _ = coordinator.PauseAsync();
+        };
+
+        ContentPackageOperationSnapshot result = await coordinator.StartAsync();
+        Assert.That(result.State, Is.EqualTo(ContentPackageOperationState.Paused));
+        Assert.That(transfer.DownloadCalls, Is.Zero);
+        Assert.That(transfer.DeleteCalls, Is.Zero);
+        Assert.That(transfer.Bytes, Is.EqualTo(25));
+    }
+
+    [Test]
+    public async Task PlanningPause_PreservesPartialUntilExplicitRetry()
+    {
+        var transfer = new Transfer { Bytes = 25 };
+        var installer = new Installer();
+        var storage = new Storage();
+        var coordinator = new ContentPackageInstallCoordinator(Package(),
+            new ContentPackagePlanner(new Registry(), storage, 0), transfer, installer);
+        Task<ContentPackageOperationSnapshot> pause = null;
+        storage.OnProbe = () => pause = coordinator.PauseAsync();
+
+        ContentPackageOperationSnapshot result = await coordinator.StartAsync();
+        Assert.That(result.State, Is.EqualTo(ContentPackageOperationState.Paused));
+        Assert.That(await pause, Is.SameAs(result));
+        Assert.That(transfer.DownloadCalls, Is.Zero);
+        Assert.That(transfer.DeleteCalls, Is.Zero);
+        Assert.That(installer.Calls, Is.Zero);
+
+        storage.OnProbe = null;
+        Assert.That((await coordinator.RetryAsync()).State, Is.EqualTo(ContentPackageOperationState.Succeeded));
+        Assert.That(transfer.DownloadCalls, Is.EqualTo(1));
+        Assert.That(transfer.LastOffset, Is.EqualTo(25));
+    }
+
+    [Test]
+    public async Task Retry_RechecksPermissionAfterReportingPersistedProgress()
+    {
+        var transfer = new Transfer { FailNext = true };
+        var installer = new Installer();
+        var coordinator = Create(transfer, installer);
+        Assert.That((await coordinator.StartAsync()).State, Is.EqualTo(ContentPackageOperationState.Failed));
+        transfer.Bytes = 25;
+        bool allowed = true;
+        coordinator.CanStartTransfer = () => allowed;
+        void Revoke(ContentPackageOperationSnapshot snapshot)
+        {
+            if (snapshot.Download.DownloadedBytes == 25)
+                allowed = false;
+        }
+        coordinator.Changed += Revoke;
+        ContentPackageOperationSnapshot paused = await coordinator.RetryAsync();
+        coordinator.Changed -= Revoke;
+        Assert.That(paused.State, Is.EqualTo(ContentPackageOperationState.Paused));
+        Assert.That(paused.Download.DownloadedBytes, Is.EqualTo(25));
+        Assert.That(transfer.DownloadCalls, Is.EqualTo(1));
+        Assert.That(transfer.DeleteCalls, Is.Zero);
+        Assert.That(installer.Calls, Is.Zero);
+
+        allowed = true;
+        Assert.That((await coordinator.RetryAsync()).State, Is.EqualTo(ContentPackageOperationState.Succeeded));
+        Assert.That(transfer.DownloadCalls, Is.EqualTo(2));
+        Assert.That(transfer.LastOffset, Is.EqualTo(25));
+    }
+
+    [Test]
+    public async Task CancelFromProgress_DiscardsPartialWithoutStartingTransfer()
+    {
+        var transfer = new Transfer { Bytes = 25 };
+        var coordinator = Create(transfer, new Installer());
+        coordinator.Changed += snapshot =>
+        {
+            if (snapshot.State == ContentPackageOperationState.Downloading &&
+                snapshot.Download.DownloadedBytes == 25)
+                _ = coordinator.CancelAsync();
+        };
+
+        ContentPackageOperationSnapshot result = await coordinator.StartAsync();
+        Assert.That(result.State, Is.EqualTo(ContentPackageOperationState.Cancelled));
+        Assert.That(transfer.DownloadCalls, Is.Zero);
+        Assert.That(transfer.DeleteCalls, Is.EqualTo(1));
+        Assert.That(transfer.Bytes, Is.Zero);
     }
 
     [Test]
