@@ -696,6 +696,8 @@ namespace Gacha.Tests.PlayMode
             float originalAnimationSpeed = UIFeedbackService.AnimationSpeed;
             CoreNeutralSceneCapture capture = null;
             PokemonPokedexController controller = null;
+            var fontScale = new TestFontScaleSource();
+            using IDisposable fontOverride = MobileTypography.OverrideSourceForTests(fontScale);
             try
             {
                 yield return SceneManager.LoadSceneAsync("004_CollectionScene", LoadSceneMode.Single);
@@ -806,9 +808,14 @@ namespace Gacha.Tests.PlayMode
                     Assert.That(pageRoot.Q<VisualElement>("pokedex-list-page").resolvedStyle.display,
                         Is.EqualTo(DisplayStyle.Flex));
                 }
+
+                viewport.style.height = 840f;
+                fontScale.Set(2f);
+                yield return AssertJapaneseMissingArtwork(controller, pageRoot);
             }
             finally
             {
+                fontScale.Set(1f);
                 controller?.Close();
                 capture?.Dispose();
                 if (ApplicationServices.IsConfigured)
@@ -820,6 +827,44 @@ namespace Gacha.Tests.PlayMode
                 }
                 progressOverride.SetValue(null, originalProgressOverride);
                 UIFeedbackService.Configure(originalReduceMotion, originalHaptics, originalAnimationSpeed, originalSound);
+            }
+        }
+
+        private static IEnumerator AssertJapaneseMissingArtwork(PokemonPokedexController controller, VisualElement root)
+        {
+            ApplicationServices.Languages.SelectUiLanguage("ja");
+            yield return WaitForLocalizedNavigation(root, "ja");
+            Assert.That(controller.OpenSpecies("pokemon-species:19"), Is.True);
+            // Simulate a missing generation in this fixture without changing installed artwork.
+            var missing = (HashSet<string>)GetPrivateField(controller, "missingArtworkCatalogs");
+            bool added = missing.Add("generation-7");
+            try
+            {
+                Assert.That(controller.OpenForm("pokemon-form:10193"), Is.True);
+                for (int frame = 0; frame < 4; frame++)
+                    yield return null;
+
+                Label number = root.Q<Label>("pokedex-art-number");
+                Label status = root.Q<Label>("pokedex-art-status");
+                Rect bounds = root.Q<VisualElement>("pokedex-art-slot").parent.worldBound;
+                Assert.That(number.text, Is.EqualTo("#019"));
+                Assert.That(status.text, Is.EqualTo(CardUiText.Get("card_image.error.not_installed")));
+                Assert.That(status.resolvedStyle.fontSize, Is.EqualTo(30f).Within(0.1f));
+                Assert.That(number.worldBound.height, Is.GreaterThan(0f));
+                Assert.That(status.worldBound.yMin, Is.GreaterThanOrEqualTo(number.worldBound.yMax));
+                AssertContained(bounds, number.worldBound, "Japanese fallback number at 200%");
+                AssertContained(bounds, status.worldBound, "Japanese fallback message at 200%");
+                float textHeight = status.MeasureTextSize(status.text, status.contentRect.width,
+                    VisualElement.MeasureMode.AtMost, 0f, VisualElement.MeasureMode.Undefined).y;
+                Assert.That(status.contentRect.height, Is.GreaterThanOrEqualTo(textHeight - 1f));
+                Rect copy = root.Q<ScrollView>("pokedex-detail-copy-scroll").worldBound;
+                Assert.That(copy.yMin, Is.GreaterThanOrEqualTo(bounds.yMax));
+                Assert.That(copy.height, Is.GreaterThan(0f));
+            }
+            finally
+            {
+                if (added)
+                    missing.Remove("generation-7");
             }
         }
 

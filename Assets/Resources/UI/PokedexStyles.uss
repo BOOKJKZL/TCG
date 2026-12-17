@@ -570,7 +570,9 @@
 
 .pokedex-overlay .mobile-layout--compact .pokedex-artwork {
     width: 190px;
-    height: 190px;
+    /* The image is absolute. Only the localized fallback needs extra height. */
+    min-height: 190px;
+    height: auto;
 }
 
 .pokedex-overlay .mobile-layout--compact .pokedex-detail__copy-scroll {
