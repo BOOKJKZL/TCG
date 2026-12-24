@@ -64,13 +64,7 @@ public class StartController : MonoBehaviour
         presenter.ExitConfirmation.Show(
             CardUiText.Get("home.exit.title"), CardUiText.Get("home.exit.body"),
             CardUiText.Get("home.exit.confirm"), CardUiText.Get("common.action.cancel"),
-            () =>
-            {
-                if (quitOverrideForTests != null)
-                    quitOverrideForTests();
-                else
-                    Application.Quit();
-            }, destructive: false);
+            quitOverrideForTests ?? ConfirmedApplicationExit.Request, destructive: false);
         return true;
     }
 

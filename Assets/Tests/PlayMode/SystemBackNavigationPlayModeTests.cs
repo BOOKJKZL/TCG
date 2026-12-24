@@ -116,6 +116,42 @@ namespace Gacha.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator StartExitCancelsWithoutQuittingAndOnlyConfirmsOnce()
+        {
+            var host = new GameObject("Start exit fixture");
+            try
+            {
+                Type type = RuntimeType("StartController");
+                var controller = (MonoBehaviour)host.AddComponent(type);
+                controller.enabled = false;
+                var presenter = new MobileStartPresenter(host, () => Assert.Fail("Exit must not enter the game."));
+                Set(controller, "presenter", presenter);
+                int exits = 0;
+                Set(controller, "quitOverrideForTests", new Action(() => exits++));
+                MethodInfo back = type.GetMethod("TryHandleBack");
+                var dialog = presenter.ExitConfirmation;
+
+                Assert.That(back.Invoke(controller, null), Is.EqualTo(true));
+                yield return null;
+                Assert.That(dialog.Cancel.TryActivate(), Is.True);
+                Assert.That(dialog.IsVisible, Is.False);
+                Assert.That(exits, Is.Zero);
+
+                Assert.That(back.Invoke(controller, null), Is.EqualTo(true));
+                yield return null;
+                Assert.That(dialog.Confirm.TryActivate(), Is.True);
+                Assert.That(dialog.IsVisible, Is.False);
+                dialog.Confirm.TryActivate();
+                yield return null;
+                Assert.That(exits, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator FadeTimeFailureRestoresLoadingStateAndCanRetry()
         {
             var host = new GameObject("Transition failure fixture");
