@@ -892,6 +892,34 @@ namespace Gacha.Tests.PlayMode
                     resultsList.ScrollTo(finalRow);
                     yield return null;
                     AssertContained(resultsList.contentViewport.worldBound, finalRow.worldBound, language + " last result");
+
+                    // Force a wrapped title on a non-leading row independently of the random draw.
+                    Label finalName = finalRow.Q<Label>(className: "gacha-summary-row__name");
+                    Label finalMetadata = finalRow.Q<Label>(className: "gacha-summary-row__metadata");
+                    string previousName = finalName.text;
+                    string previousMetadata = finalMetadata.text;
+                    try
+                    {
+                        finalName.text = "Test\nCard";
+                        finalMetadata.text = "#110\nNormal";
+                        yield return null;
+                        yield return null;
+                        resultsList.ScrollTo(finalRow);
+                        yield return null;
+                        Rect wrappedClip = resultsList.contentViewport.worldBound;
+                        Debug.Log($"Wrapped result {language} viewport={wrappedClip} row={finalRow.worldBound} " +
+                            $"name={finalName.worldBound} metadata={finalMetadata.worldBound}");
+                        Assert.That(finalName.worldBound.height, Is.GreaterThan(finalName.resolvedStyle.fontSize * 2f));
+                        AssertContained(wrappedClip, finalRow.worldBound, language + " wrapped result");
+                        foreach (string part in new[] { "thumbnail", "name", "metadata", "badge" })
+                            AssertContained(wrappedClip, finalRow.Q(className: "gacha-summary-row__" + part).worldBound,
+                                language + " wrapped " + part);
+                    }
+                    finally
+                    {
+                        finalName.text = previousName;
+                        finalMetadata.text = previousMetadata;
+                    }
                 }
                 resultsList.scrollOffset = Vector2.zero;
                 viewport.style.height = 1600f;

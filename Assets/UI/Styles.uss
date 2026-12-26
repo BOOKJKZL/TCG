@@ -1422,6 +1422,10 @@
     padding: 0 4px;
 }
 
+#summary-stage.gacha-summary--tight #summary-collection-button {
+    flex-grow: 1.35;
+}
+
 #summary-stage.gacha-summary--tight #open-again-button {
     flex-grow: 1.6;
 }

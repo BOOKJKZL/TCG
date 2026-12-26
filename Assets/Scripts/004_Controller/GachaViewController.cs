@@ -339,6 +339,7 @@ public sealed class GachaViewController : MonoBehaviour
         {
             summaryList.verticalScroller.valueChanged -= OnSummaryScrollChanged;
             summaryList.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
+            summaryList.contentContainer.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
             summaryStage.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         }
         ClearSummaryRows();
@@ -1049,6 +1050,7 @@ public sealed class GachaViewController : MonoBehaviour
         summaryList = Required<ScrollView>("summary-list");
         summaryList.verticalScroller.valueChanged += OnSummaryScrollChanged;
         summaryList.contentViewport.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
+        summaryList.contentContainer.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         summaryStage.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         summaryArtwork = Required<VisualElement>("summary-artwork");
         openingHistory = Required<VisualElement>("opening-history");
@@ -2315,8 +2317,6 @@ public sealed class GachaViewController : MonoBehaviour
             SummaryRow row = CreateResultRow(entry.Printing, entry.Award.CurrentCount, entry.Award.IsNew, rowId,
                 summaryCollectionAction.Root);
             summaryRows.Add(row);
-            if (index == 0)
-                row.Root.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
             summaryList.Add(row.Root);
         }
     }
@@ -2359,8 +2359,6 @@ public sealed class GachaViewController : MonoBehaviour
     {
         summaryThumbnailRefresh?.Pause();
         summaryThumbnailRefresh = null;
-        if (summaryRows.Count > 0)
-            summaryRows[0].Root.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         summaryStage?.RemoveFromClassList("gacha-summary--tight");
         ClearResultRows(summaryRows, summaryList);
     }
@@ -2389,9 +2387,17 @@ public sealed class GachaViewController : MonoBehaviour
         if (summaryRows.Count == 0 || pageState != GachaPageState.Summary)
             return;
 
-        float firstHeight = summaryRows[0].Root.layout.height;
+        // Card names and counts can wrap differently even within one draw.
+        // The content container resizes after layout, so one pass covers the whole list.
+        float tallestRow = 0f;
+        foreach (SummaryRow row in summaryRows)
+        {
+            float height = row.Root.layout.height;
+            if (height > tallestRow)
+                tallestRow = height;
+        }
         float spaceBelowText = summaryStage.contentRect.yMax - summaryMetadata.layout.yMax;
-        if (!(firstHeight > 0f && spaceBelowText > 0f))
+        if (!(tallestRow > 0f && spaceBelowText > 0f))
             return;
 
         // Below this threshold even removing the preview cannot fit the three stacked actions.
@@ -2404,11 +2410,11 @@ public sealed class GachaViewController : MonoBehaviour
         bool tight = shortPage || spaceBelowText < stackedActionsAndSpacing + 3f * summaryTitle.resolvedStyle.fontSize;
         summaryStage.EnableInClassList("gacha-summary--tight", tight);
 
-        // Give the first result priority, then restore the preview as the viewport grows.
+        // Reserve room for the tallest result before assigning space to decorative cards.
         float available = summaryArtwork.layout.height + summaryList.contentViewport.layout.height;
         if (!(available >= 0f))
             return;
-        float limit = Mathf.Floor(available - firstHeight - 2f);
+        float limit = Mathf.Floor(available - tallestRow - 2f);
         if (limit < 48f) // Collapse the decorative cards when only a narrow strip would fit.
             limit = 0f;
         foreach (AsyncCardImageView preview in summaryPreviews)
