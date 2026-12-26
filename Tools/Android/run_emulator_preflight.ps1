@@ -12,6 +12,9 @@ param(
     [ValidateRange(1, 60)]
     [int]$RenderWaitSeconds = 8,
     [switch]$SkipBuild,
+    [string]$QaApkPath,
+    [string]$ExpectedCertificateSha256,
+    [int]$QaVersionCode,
     [switch]$SelfTest
 )
 
@@ -19,7 +22,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot '../studio_run.ps1')
 
-$packageId = "com.personal.universalgacha"
+$packageId = "com.personal.universalgacha.qa"
 $activityName = "com.unity3d.player.UnityPlayerGameActivity"
 $artifactRelativePath = "Builds/Android/UniversalGachaSimulator-emulator-x86_64.apk"
 
@@ -363,7 +366,7 @@ phone-1 unauthorized usb:1-1
     $totalTime = Get-OptionalInt "Status: ok`nTotalTime: 431`nWaitTime: 438" '^TotalTime:\s*(\d+)\s*$'
     Assert-Condition ($totalTime -eq 431) "Android start metric parser self-test failed."
 
-    $badging = "package: name='com.personal.universalgacha' versionCode='1' versionName='0.1.0'`nnative-code: 'x86_64'"
+    $badging = "package: name='com.personal.universalgacha.qa' versionCode='1' versionName='0.1.0'`nnative-code: 'x86_64'"
     Assert-Condition ((Get-FirstMatch $badging "package: name='([^']+)'" "package") -eq $packageId) `
         "APK package parser self-test failed."
     Assert-Condition ((Get-FirstMatch $badging "native-code: '([^']+)'" "native ABI") -eq "x86_64") `
@@ -382,6 +385,10 @@ if ($SelfTest) {
     exit 0
 }
 
+Assert-Condition ($ExpectedCertificateSha256 -match '^[a-fA-F0-9]{64}$' -and
+    $QaVersionCode -ge 1 -and $QaVersionCode -le 2100000000) 'Supply the pinned QA certificate and exact QA version code.'
+Assert-Condition ($SkipBuild.IsPresent -eq (-not [string]::IsNullOrWhiteSpace($QaApkPath))) `
+    'Use -SkipBuild with an existing signed -QaApkPath, or omit both to build and sign.'
 $resolvedProjectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
 Assert-Condition (Test-Path -LiteralPath (Join-Path $resolvedProjectPath "Assets") -PathType Container) `
     "ProjectPath is not a Unity project."
@@ -390,11 +397,19 @@ Assert-Condition (Test-Path -LiteralPath $UnityPath -PathType Leaf) "Unity.exe w
 $resolvedAdbPath = Resolve-AdbPath -RequestedPath $AdbPath -RequestedUnityPath $UnityPath
 $resolvedAaptPath = Resolve-AaptPath -RequestedUnityPath $UnityPath
 $artifactPath = Join-Path $resolvedProjectPath $artifactRelativePath
+if ($SkipBuild) {
+    $artifactPath = (Resolve-Path -LiteralPath $QaApkPath).Path
+    $artifactRelativePath = [IO.Path]::GetFileName($artifactPath)
+}
+elseif (-not $studioManaged) {
+    throw 'Build and sign in the managed QA environment, or supply a signed QA APK with -SkipBuild.'
+}
 $sourceRoot = $resolvedProjectPath
 if ($studioManaged) {
     $sourceRoot = $studioGameRoot.FullName
     Assert-StudioRun -Resources 'build:gacha-android' -Serial $Serial -Adb $resolvedAdbPath
     if (-not $SkipBuild) {
+        Assert-StudioRun -Resources 'interface:gacha-signing'
         Assert-StudioRun -Project $resolvedProjectPath -TestIdentity
     }
     if (-not $EvidenceDirectory) { $EvidenceDirectory = Join-Path $env:STUDIO_OUTPUT_DIR 'EmulatorPreflight' }
@@ -532,6 +547,24 @@ try {
     Assert-Condition (Test-Path -LiteralPath $artifactPath -PathType Leaf) `
         "Emulator APK was not produced at '$artifactRelativePath'."
 
+    $qaSigning = Join-Path $PSScriptRoot 'qa_signing.ps1'
+    if (-not $SkipBuild) {
+        $aligned = Join-Path $env:STUDIO_OUTPUT_DIR 'emulator-qa-aligned.apk'
+        $signed = Join-Path $env:STUDIO_OUTPUT_DIR 'emulator-qa.apk'
+        $rawHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $artifactPath).Hash.ToLowerInvariant()
+        $tools = Split-Path -Parent $resolvedAaptPath
+        Invoke-NativeText 'python' @('-B', (Join-Path $PSScriptRoot 'prepare_qa_apk.py'),
+            '--input', $artifactPath, '--sha256', $rawHash, '--output', $aligned,
+            '--version-code', "$QaVersionCode", '--build-tools', $tools) 'QA package preparation failed' | Out-Null
+        & $qaSigning -Mode Sign -InputApk $aligned -OutputApk $signed `
+            -ExpectedCertificateSha256 $ExpectedCertificateSha256 -MinimumVersionCode $QaVersionCode | Out-Null
+        $artifactPath = $signed
+        $artifactRelativePath = [IO.Path]::GetFileName($signed)
+    }
+    $verified = & $qaSigning -Mode Verify -InputApk $artifactPath `
+        -ExpectedCertificateSha256 $ExpectedCertificateSha256 -MinimumVersionCode $QaVersionCode | ConvertFrom-Json
+    Assert-Condition ($verified.versionCode -eq $QaVersionCode -and $verified.packageName -ceq $packageId) `
+        'Signed APK does not match the requested QA build.'
     $badging = Invoke-NativeText -FilePath $resolvedAaptPath -Arguments @("dump", "badging", $artifactPath) `
         -FailureMessage "Could not inspect emulator APK"
     $apkPackage = Get-FirstMatch $badging "package: name='([^']+)'" "APK package"
@@ -548,6 +581,7 @@ try {
         bytes = $artifactItem.Length
         sha256 = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash.ToLowerInvariant()
         packageId = $apkPackage
+        certificateSha256 = $verified.certificateSha256
         versionCode = $versionCode
         versionName = $versionName
         nativeAbi = $nativeAbi
@@ -564,9 +598,12 @@ try {
     $checks.postBuildDeviceReady = $true
 
     if ($studioManaged) { Assert-StudioRun -Resources 'build:gacha-android' -Serial $Serial -Adb $resolvedAdbPath }
+    Assert-Condition ((Get-FileHash -Algorithm SHA256 -LiteralPath $artifactPath).Hash -eq $verified.apkSha256) `
+        'Signed QA APK changed before installation.'
     $checks.upgradeInstallPreservedData = Install-PreflightApk $resolvedAdbPath $Serial $packageId $artifactPath
 
     $packageDump = Invoke-Adb $resolvedAdbPath $Serial @("shell", "dumpsys", "package", $packageId)
+    Assert-Condition ($packageDump -match "\bversionCode=$QaVersionCode\b") 'Installed QA version differs from the signed APK.'
     Assert-Condition ($packageDump -match 'primaryCpuAbi=x86_64') "Installed package ABI is not x86_64."
     Assert-Condition ($packageDump -match 'DEBUGGABLE') "Installed emulator package is not debuggable Development software."
     $checks.packageIdentity = $true

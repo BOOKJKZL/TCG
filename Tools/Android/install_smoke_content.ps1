@@ -1,7 +1,9 @@
 param(
     [string]$UnityVersion = "6000.0.73f1",
-    [string]$ApkPath = "Builds/Android/UniversalGachaSimulator-smoke.apk",
-    [string]$PackageId = "com.personal.universalgacha",
+    [string]$ApkPath = "Builds/Android/UniversalGachaSimulator-qa.apk",
+    [string]$PackageId = "com.personal.universalgacha.qa",
+    [string]$ExpectedCertificateSha256,
+    [int]$QaVersionCode,
     [ValidateSet("Local", "Remote")]
     [string]$ContentMode = "Local",
     [string]$RemoteConfigPath = "LocalContent/remote-content.json",
@@ -21,8 +23,8 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 function Assert-PackageId {
     param([string]$Value)
 
-    if ($Value -notmatch '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') {
-        throw "PackageId must be a dotted Android application id containing only letters, digits, and underscores."
+    if ($Value -cne 'com.personal.universalgacha.qa') {
+        throw 'The smoke installer only accepts the dedicated QA application ID.'
     }
 }
 
@@ -155,8 +157,14 @@ function Invoke-SelfTest {
         $passed++
     }
 
-    Assert-PackageId -Value "com.personal.universalgacha"
+    Assert-PackageId -Value "com.personal.universalgacha.qa"
     $passed++
+    foreach ($other in @('com.personal.universalgacha', 'com.personal.universalgacha.qa.other')) {
+        $rejected = $false
+        try { Assert-PackageId -Value $other } catch { $rejected = $true }
+        if (-not $rejected) { throw 'The smoke installer accepted another package.' }
+        $passed++
+    }
     $invalidPackageRejected = $false
     try {
         Assert-PackageId -Value "com.personal;remove"
@@ -201,7 +209,7 @@ function Invoke-SelfTest {
     }
     $passed++
 
-    $total = $cases.Count + 8
+    $total = $cases.Count + 10
     Write-Output "Android smoke installer self-test passed: $passed/$total."
 }
 
@@ -211,10 +219,15 @@ if ($SelfTest) {
 }
 
 Assert-PackageId -Value $PackageId
-$resolvedApk = $null
-if (-not $SkipInstall) {
-    $candidate = if ([IO.Path]::IsPathRooted($ApkPath)) { $ApkPath } else { Join-Path $repoRoot $ApkPath }
-    $resolvedApk = (Resolve-Path -LiteralPath $candidate).Path
+if ($QaVersionCode -lt 1 -or $QaVersionCode -gt 2100000000 -or $ExpectedCertificateSha256 -notmatch '^[a-fA-F0-9]{64}$') {
+    throw 'Supply the pinned QA certificate and exact QA version code.'
+}
+$candidate = if ([IO.Path]::IsPathRooted($ApkPath)) { $ApkPath } else { Join-Path $repoRoot $ApkPath }
+$resolvedApk = (Resolve-Path -LiteralPath $candidate).Path
+$verified = & (Join-Path $PSScriptRoot 'qa_signing.ps1') -Mode Verify -InputApk $resolvedApk `
+    -ExpectedCertificateSha256 $ExpectedCertificateSha256 -MinimumVersionCode $QaVersionCode | ConvertFrom-Json
+if ($verified.packageName -cne $PackageId -or $verified.versionCode -ne $QaVersionCode) {
+    throw 'Signed APK does not match the requested QA build.'
 }
 $contentSource = $null
 $remoteConfiguration = $null
@@ -247,19 +260,26 @@ if ($connected.Count -ne 1) {
 $serial = ($connected[0].Trim() -split "\s+", 2)[0]
 if ($studioManaged) {
     Assert-StudioRun -Resources 'build:gacha-android' -Serial $serial -Adb $adb
-    if ($PackageId -cne 'com.personal.universalgacha') { throw 'Only the registered smoke package is permitted.' }
 }
 
-if ($SkipInstall) {
-    $installedPackage = & $adb -s $serial shell pm path $PackageId
-    Assert-LastExitCode -Message "Could not query the installed Android package."
-    if (@($installedPackage | Where-Object { $_ -match '^package:' }).Count -eq 0) {
-        throw "SkipInstall requires $PackageId to be installed on the selected Android target."
+if (-not $SkipInstall) {
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $resolvedApk).Hash -ne $verified.apkSha256) {
+        throw 'Signed QA APK changed before installation.'
     }
-}
-else {
     & $adb -s $serial install -r $resolvedApk
     Assert-LastExitCode -Message "APK installation failed."
+}
+
+# Check the exact installed binary before any content change, also on reuse.
+$installedPackage = @(& $adb -s $serial shell pm path $PackageId)
+Assert-LastExitCode -Message 'Could not query the installed QA package.'
+if ($installedPackage.Count -ne 1 -or $installedPackage[0].Trim() -cnotmatch '^package:(/data/app/[a-zA-Z0-9_~=/.-]+/base\.apk)$') {
+    throw 'Expected a standalone QA installation.'
+}
+$installedHash = & $adb -s $serial shell sha256sum $Matches[1]
+Assert-LastExitCode -Message 'Could not verify the installed QA package.'
+if (($installedHash -split '\s+')[0] -ne $verified.apkSha256) {
+    throw 'Installed QA package does not match the verified APK.'
 }
 
 $isEmulator = ((& $adb -s $serial shell getprop ro.kernel.qemu).Trim() -eq "1")
