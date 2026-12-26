@@ -4,11 +4,13 @@
 
 代码变更读取 [.agents/skills/vibe-coding/SKILL.md](.agents/skills/vibe-coding/SKILL.md)。UI Toolkit 变更再按[本机技能登记](Docs/Workflow/ui-toolkit-skill.md)读取对应版本。纯解释/计划/状态查询保持对应范围。
 
-保留用户已有修改、Unity 资产与存档；只用获分配路径，不同时启动多个 Unity 实例。Git 写操作使用当前全局/宿主规定的 git-gateway，由主 Agent 核对其计划后复用同一 Agent 执行；不能让专业成员直接提交。提交是否在任务范围内依当前授权，不从旧 Handoff 自动推导；push、发布、破坏性操作另核对准确授权。
+保留用户已有修改、Unity 资产与真实存档；只用获分配路径，不同时启动多个 Unity 实例。Git 写操作使用当前全局/宿主规定的 git-gateway，由主 Agent 核对其计划后复用同一 Agent 执行；不能让专业成员直接提交。提交是否在任务范围内依当前授权，不从旧 Handoff 自动推导；push、发布、破坏性操作另核对准确授权。
 
 单游戏工作不读取其他游戏资料。已有有效授权内持续执行，“继续”保持当前任务边界；暂停的云迁移、外部发布或旧路线不会自动恢复。查询只读，实质进展记录到当前事项/交接。
 
 ## 工作室测试
+
+本游戏正式发布前，跨版本只要求签名身份连续。分开保护测试和正式签名，不以保留旧安装包代替保存密钥。旧存档、旧数据库结构、迁移、旧包升级和回滚不作为验收门槛。旧计划中的兼容项按此执行，不因系统重置补做。抽卡、余额及消费只验证当版重开后数据正确且不会重复扣款。 可丢弃的隔离测试使用 `resources run --routine-test`，优先在 `STUDIO_TEST_SAVE` 生成当版合成库。停写后核销普通进度，未结故障仅留复现必需资料。不得重置真实数据或清空共享手机。首次正式发布时再定义对外兼容基线。
 
 在 Basic 根按 `.agents/skills/studio-ops/references/resource-control.md` 使用 `studio_ops.py resources run`，共享事项指定 `--game universal-gacha-simulator`。先评估 C、D 盘复用价值和峰值，原位使用合适的 SDK。受控新增 C 盘资料须登记理由、范围和复查条件。优先复用 Basic 已登记的 `005_Tests` 中的测试工程，普通临时目录及失败现场保留待复核。
 
