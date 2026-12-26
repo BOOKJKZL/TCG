@@ -1343,7 +1343,7 @@
 }
 
 .gacha-summary-artwork {
-    flex-shrink: 0;
+    flex-shrink: 1;
     flex-direction: row;
     justify-content: center;
     align-items: center;
@@ -1378,6 +1378,65 @@
     flex-grow: 1;
     margin-top: 18px;
     margin-bottom: 18px;
+}
+
+#summary-stage #summary-list {
+    flex-basis: 0;
+}
+
+#gacha-opening-page-shell.gacha-summary--short .mobile-top-bar__copy {
+    display: none;
+}
+
+#gacha-opening-page-shell.gacha-summary--short .mobile-top-bar {
+    min-height: 0;
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+#gacha-opening-page-shell.gacha-summary--short .mobile-top-bar__actions,
+#gacha-opening-page-shell.gacha-summary--short #gacha-opening-page {
+    margin-top: 0;
+}
+
+#gacha-opening-page-shell.gacha-summary--short #gacha-body {
+    padding: 0 4px 2px;
+}
+
+#summary-stage.gacha-summary--tight .gacha-summary-row {
+    padding: 4px 8px;
+}
+
+#summary-stage.gacha-summary--tight .gacha-summary__actions {
+    flex-direction: row;
+    align-items: stretch;
+}
+
+#summary-stage.gacha-summary--tight .gacha-button {
+    align-self: stretch;
+    width: auto;
+    min-width: 0;
+    flex-basis: 0;
+    flex-grow: 1;
+    margin: 0 3px;
+    padding: 0 4px;
+}
+
+#summary-stage.gacha-summary--tight #open-again-button {
+    flex-grow: 1.6;
+}
+
+#summary-stage.gacha-summary--tight #summary-list {
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+#summary-stage.gacha-summary--tight #summary-artwork {
+    margin-top: 0;
+}
+
+#summary-stage .gacha-summary-row {
+    flex-shrink: 0;
 }
 
 .gacha-summary-row {

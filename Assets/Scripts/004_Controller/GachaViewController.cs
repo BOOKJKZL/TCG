@@ -169,6 +169,7 @@ public sealed class GachaViewController : MonoBehaviour
     private ProductOpeningHistoryEntry historyViewedEntry;
     private OpeningPresentationReceipt historyViewedReceipt;
     private IVisualElementScheduledItem openingHistoryThumbnailRefresh;
+    private IVisualElementScheduledItem historyReturnFocus;
     private ScrollView openingRecoveryPage;
     private VisualElement openingRecoveryLayout;
     private Image openingRecoveryArtwork;
@@ -332,10 +333,13 @@ public sealed class GachaViewController : MonoBehaviour
     {
         systemBack?.DisposeBinding();
         destroyed = true;
+        CancelHistoryReturnFocus();
+        root?.UnregisterCallback<PointerDownEvent>(OnHistoryPointerDown, TrickleDown.TrickleDown);
         if (summaryList != null)
         {
             summaryList.verticalScroller.valueChanged -= OnSummaryScrollChanged;
             summaryList.contentViewport.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
+            summaryStage.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         }
         ClearSummaryRows();
         if (revealOverviewScroll != null)
@@ -948,6 +952,7 @@ public sealed class GachaViewController : MonoBehaviour
             pageState == GachaPageState.Opening)
             return;
 
+        CancelHistoryReturnFocus();
         navigationRequested = true;
         primaryNavigation?.SetPending(destination);
         navigationFailed = false;
@@ -1044,6 +1049,7 @@ public sealed class GachaViewController : MonoBehaviour
         summaryList = Required<ScrollView>("summary-list");
         summaryList.verticalScroller.valueChanged += OnSummaryScrollChanged;
         summaryList.contentViewport.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
+        summaryStage.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
         summaryArtwork = Required<VisualElement>("summary-artwork");
         openingHistory = Required<VisualElement>("opening-history");
         openingHistoryPage = Required<VisualElement>("gacha-opening-history-page");
@@ -1115,6 +1121,7 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void ConfigureOpeningHistoryList()
     {
+        root.RegisterCallback<PointerDownEvent>(OnHistoryPointerDown, TrickleDown.TrickleDown);
         openingHistoryList.fixedItemHeight = 196f;
         openingHistoryList.makeItem = MakeOpeningHistoryRow;
         openingHistoryList.bindItem = BindOpeningHistoryRow;
@@ -1421,6 +1428,7 @@ public sealed class GachaViewController : MonoBehaviour
             !HasOpeningCards(receipt) || !string.Equals(entry.TransactionId, receipt.TransactionId, StringComparison.Ordinal))
             return;
 
+        CancelHistoryReturnFocus();
         historyViewedEntry = entry;
         historyViewedReceipt = receipt;
         openingHistoryList.style.display = DisplayStyle.None;
@@ -1471,6 +1479,7 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void ClearOpeningHistoryResult()
     {
+        CancelHistoryReturnFocus();
         openingHistoryThumbnailRefresh?.Pause();
         openingHistoryThumbnailRefresh = null;
         historyViewedEntry = null;
@@ -1482,17 +1491,48 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void CloseOpeningHistoryResult()
     {
-        int index = openingHistoryList.itemsSource.IndexOf(historyViewedEntry);
-        string target = "gacha/" + HistoryCardsId(historyViewedEntry);
+        ProductOpeningHistoryEntry entry = historyViewedEntry;
+        int index = openingHistoryList.itemsSource.IndexOf(entry);
+        string target = "gacha/" + HistoryCardsId(entry);
         ClearOpeningHistoryResult();
         openingHistoryList.style.display = DisplayStyle.Flex;
         ApplyOpeningHeader();
-        if (index >= 0)
+        if (index < 0)
+            return;
+
+        bool scrollPending = true;
+        // Restoring display does not synchronously rebind or lay out a virtualized row.
+        historyReturnFocus = openingHistoryList.schedule.Execute(() =>
         {
-            openingHistoryList.ScrollToItem(index);
-            root.schedule.Execute(() => MobileAccessibility.RequestFocus(target));
-        }
+            if (destroyed || pageState != GachaPageState.History || historyViewedEntry != null ||
+                openingHistoryList.itemsSource == null || index >= openingHistoryList.itemsSource.Count ||
+                !ReferenceEquals(openingHistoryList.itemsSource[index], entry))
+            {
+                CancelHistoryReturnFocus();
+                return;
+            }
+
+            if (scrollPending && openingHistoryList.layout.height > 0f)
+            {
+                openingHistoryList.ScrollToItem(index);
+                scrollPending = false;
+            }
+            VisualElement item = openingHistoryList.GetRootElementForIndex(index);
+            if (item?.userData is not OpeningHistoryRow row || !ReferenceEquals(row.Entry, entry) ||
+                !row.View.IsAvailable || !openingHistoryList.worldBound.Contains(row.View.Root.worldBound.center))
+                return;
+            if (MobileAccessibility.RequestFocus(target))
+                CancelHistoryReturnFocus();
+        }).Every(16).ForDuration(500);
     }
+
+    private void CancelHistoryReturnFocus()
+    {
+        historyReturnFocus?.Pause();
+        historyReturnFocus = null;
+    }
+
+    private void OnHistoryPointerDown(PointerDownEvent _) => CancelHistoryReturnFocus();
 
     private void ReturnFromOpeningHistory()
     {
@@ -2275,6 +2315,8 @@ public sealed class GachaViewController : MonoBehaviour
             SummaryRow row = CreateResultRow(entry.Printing, entry.Award.CurrentCount, entry.Award.IsNew, rowId,
                 summaryCollectionAction.Root);
             summaryRows.Add(row);
+            if (index == 0)
+                row.Root.RegisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
             summaryList.Add(row.Root);
         }
     }
@@ -2317,6 +2359,9 @@ public sealed class GachaViewController : MonoBehaviour
     {
         summaryThumbnailRefresh?.Pause();
         summaryThumbnailRefresh = null;
+        if (summaryRows.Count > 0)
+            summaryRows[0].Root.UnregisterCallback<GeometryChangedEvent>(OnSummaryViewportChanged);
+        summaryStage?.RemoveFromClassList("gacha-summary--tight");
         ClearResultRows(summaryRows, summaryList);
     }
 
@@ -2333,7 +2378,46 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void OnSummaryScrollChanged(float _) => ScheduleSummaryThumbnails();
 
-    private void OnSummaryViewportChanged(GeometryChangedEvent _) => ScheduleSummaryThumbnails();
+    private void OnSummaryViewportChanged(GeometryChangedEvent _)
+    {
+        FitSummaryPreview();
+        ScheduleSummaryThumbnails();
+    }
+
+    private void FitSummaryPreview()
+    {
+        if (summaryRows.Count == 0 || pageState != GachaPageState.Summary)
+            return;
+
+        float firstHeight = summaryRows[0].Root.layout.height;
+        float spaceBelowText = summaryStage.contentRect.yMax - summaryMetadata.layout.yMax;
+        if (!(firstHeight > 0f && spaceBelowText > 0f))
+            return;
+
+        // Below this threshold even removing the preview cannot fit the three stacked actions.
+        // Measure above the actions so switching their layout cannot switch it back on the next frame.
+        const float stackedActionsAndSpacing = 3f * (52f + 6f) + 2f * 18f + 12f;
+        // The shell also has a generic pack title. Keep the result heading and all navigation actions.
+        // Use the outer height for this choice, independent of the height released by the heading.
+        bool shortPage = mobilePageShell.Root.layout.height < 16f * summaryTitle.resolvedStyle.fontSize;
+        mobilePageShell.Root.EnableInClassList("gacha-summary--short", shortPage);
+        bool tight = shortPage || spaceBelowText < stackedActionsAndSpacing + 3f * summaryTitle.resolvedStyle.fontSize;
+        summaryStage.EnableInClassList("gacha-summary--tight", tight);
+
+        // Give the first result priority, then restore the preview as the viewport grows.
+        float available = summaryArtwork.layout.height + summaryList.contentViewport.layout.height;
+        if (!(available >= 0f))
+            return;
+        float limit = Mathf.Floor(available - firstHeight - 2f);
+        if (limit < 48f) // Collapse the decorative cards when only a narrow strip would fit.
+            limit = 0f;
+        foreach (AsyncCardImageView preview in summaryPreviews)
+        {
+            StyleLength previous = preview.Element.style.maxHeight;
+            if (previous.keyword != StyleKeyword.Undefined || !Mathf.Approximately(previous.value.value, limit))
+                preview.Element.style.maxHeight = limit;
+        }
+    }
 
     private void ScheduleSummaryThumbnails()
     {
@@ -2680,6 +2764,8 @@ public sealed class GachaViewController : MonoBehaviour
 
     private void ApplyOpeningHeader()
     {
+        if (pageState != GachaPageState.Summary)
+            mobilePageShell.Root.RemoveFromClassList("gacha-summary--short");
         bool historyOpen = pageState == GachaPageState.History;
         bool recoveryOpen = pageState == GachaPageState.Recovery;
         bool detailOpen = homePackDetail && pageState == GachaPageState.Selection;

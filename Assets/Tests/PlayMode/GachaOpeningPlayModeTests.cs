@@ -846,6 +846,65 @@ namespace Gacha.Tests.PlayMode
                     yield return visualCapture.Capture("gacha-ten-pack-summary", "Summary; existing test completed 10 packs and 110 cards",
                         document.rootVisualElement.Q<VisualElement>("summary-stage"));
 
+                // Keep the ten-pack results visible through a short-screen and large-text transition.
+                float tallPreview = summaryArtwork.resolvedStyle.height;
+                var topInset = safeArea.style.paddingTop;
+                var bottomInset = safeArea.style.paddingBottom;
+                safeArea.style.paddingTop = 8f;
+                safeArea.style.paddingBottom = 8f;
+                viewport.style.height = 840f;
+                fontScale.Set(2f);
+                foreach (string language in new[] { "zh", "ja" })
+                {
+                    ApplicationServices.Languages.SelectUiLanguage(language);
+                    string expectedTitle = language == "zh" ? "十连完成" : "連続開封完了";
+                    yield return WaitForLocalizedUi(() => pageRoot.Q<Label>("summary-title").text == expectedTitle,
+                        language + " ten-pack title");
+                    resultsList.scrollOffset = Vector2.zero;
+                    yield return null;
+                    yield return null;
+                    Rect clip = resultsList.contentViewport.worldBound;
+                    Debug.Log($"Ten-pack {language} preview={summaryArtwork.worldBound} viewport={clip} " +
+                        $"first={resultsList[0].worldBound} last={resultsList[resultsList.childCount - 1].worldBound} " +
+                        $"actions={pageRoot.Q(className: "gacha-summary__actions").worldBound}");
+                    AssertContained(clip, resultsList[0].worldBound, language + " first result");
+                    foreach (string part in new[] { "thumbnail", "name", "metadata", "badge" })
+                    {
+                        Rect bounds = resultsList[0].Q(className: "gacha-summary-row__" + part).worldBound;
+                        Assert.That(bounds.width * bounds.height, Is.GreaterThan(0f), language + " " + part);
+                        AssertContained(clip, bounds, language + " first " + part);
+                    }
+                    Label newBadge = resultsList.Q<Label>(className: "is-new");
+                    Assert.That(newBadge, Is.Not.Null);
+                    Assert.That(newBadge.text, Is.EqualTo(language == "zh" ? "新卡" : "NEW"));
+                    resultsList.ScrollTo(newBadge.parent);
+                    yield return null;
+                    AssertContained(resultsList.contentViewport.worldBound, newBadge.worldBound, language + " new badge");
+                    Rect safe = InsetRect(safeArea.worldBound, safeArea.resolvedStyle);
+                    foreach (string action in new[] { "summary-collection-button", "open-again-button", "summary-opening-history-button" })
+                    {
+                        VisualElement button = pageRoot.Q(action);
+                        Debug.Log($"{language} {action} button={button.worldBound} text={button.Q<Label>().worldBound}");
+                        AssertContained(safe, button.worldBound, language + " " + action);
+                        AssertContained(button.worldBound, button.Q<Label>().worldBound, language + " " + action + " text");
+                    }
+                    VisualElement finalRow = resultsList[resultsList.childCount - 1];
+                    resultsList.ScrollTo(finalRow);
+                    yield return null;
+                    AssertContained(resultsList.contentViewport.worldBound, finalRow.worldBound, language + " last result");
+                }
+                resultsList.scrollOffset = Vector2.zero;
+                viewport.style.height = 1600f;
+                safeArea.style.paddingTop = topInset;
+                safeArea.style.paddingBottom = bottomInset;
+                fontScale.Set(1f);
+                ApplicationServices.Languages.SelectUiLanguage("en");
+                yield return WaitForLocalizedUi(() => pageRoot.Q<Label>("summary-title").text == "Batch complete" &&
+                    Mathf.Abs(summaryArtwork.resolvedStyle.height - tallPreview) < 1f &&
+                    pageRoot.Q<Label>("gacha-title").worldBound.height > 0f, "Restore tall summary preview");
+                Assert.That(store.ProductsOpened, Is.EqualTo(13));
+                Assert.That(pageRoot.Q<Label>("gacha-title").worldBound.height, Is.GreaterThan(0f));
+
                 VisualElement historyButton = document.rootVisualElement.Q("summary-opening-history-button");
                 Assert.That(historyButton.Q<Label>().text, Is.EqualTo("Opening history"));
                 SendTap(historyButton);
@@ -1153,8 +1212,51 @@ namespace Gacha.Tests.PlayMode
                 Assert.That(File.ReadAllBytes(save.SavePath), Is.EqualTo(inventoryBeforeReview));
                 Assert.That(save.InventorySnapshot, Is.EqualTo(snapshot));
 
-                Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
-                Assert.That(GetPrivateField(controller, "historyViewedEntry"), Is.Null);
+                // A render texture has no screen-space accessibility frames. Return to the real panel first.
+                visualCapture.Dispose();
+                visualCapture = null;
+                yield return null;
+                yield return null;
+                Assert.That(document.panelSettings.targetTexture, Is.Null);
+                var session = (MobileAccessibilitySession)typeof(MobileAccessibility)
+                    .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                var remembered = (Dictionary<string, MobileAccessibilityNodeData>)GetPrivateField(session.Model, "focusByScope");
+                // First return normally, then deliberately delay publication of the returning ListView.
+                foreach (int recordIndex in new[] { 1, 0 })
+                {
+                    string target = "gacha/opening-record-result/" + records[recordIndex].TransactionId;
+                    if (recordIndex == 0)
+                    {
+                        list.ScrollToItem(0);
+                        yield return WaitForLocalizedUi(() => session.Model.Contains(target), "Newest record visible");
+                        Assert.That(session.TryActivate(target), Is.True);
+                        list.style.visibility = Visibility.Hidden;
+                    }
+                    yield return WaitForLocalizedUi(() => session.Model.Contains("gacha/history-result-product"),
+                        "Detail published before return");
+                    Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                    Assert.That(GetPrivateField(controller, "historyViewedEntry"), Is.Null);
+                    if (recordIndex == 0)
+                    {
+                        yield return null;
+                        yield return null;
+                        Assert.That(session.Model.Contains(target), Is.False);
+                        list.style.visibility = StyleKeyword.Null;
+                    }
+                    bool HasFocus() => session.Model.Contains(target) &&
+                        remembered.TryGetValue("gacha", out var node) && node.Id == target;
+                    float deadline = Time.realtimeSinceStartup + 3f;
+                    while (!HasFocus() && Time.realtimeSinceStartup < deadline)
+                        yield return null;
+                    Assert.That(HasFocus(), Is.True, $"Return to row {recordIndex}, target present={session.Model.Contains(target)}, " +
+                        $"remembered={(remembered.TryGetValue("gacha", out var last) ? last.Id : "none")}");
+                    Assert.That(session.TryActivate(remembered["gacha"].Id), Is.True);
+                    var reopened = (ProductOpeningHistoryEntry)GetPrivateField(controller, "historyViewedEntry");
+                    Assert.That(reopened?.TransactionId, Is.EqualTo(records[recordIndex].TransactionId));
+                    Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
+                    yield return null;
+                }
+                Assert.That(File.ReadAllBytes(save.SavePath), Is.EqualTo(inventoryBeforeReview));
                 Assert.That(InvokeBool(controller, "TryHandleBack"), Is.True);
                 Assert.That(GetProperty(controller, "CurrentStage"), Is.EqualTo("Recovery"));
                 Assert.That(((MobileActionControl)GetPrivateField(controller, "recoveryContinueAction")).TryActivate(),
