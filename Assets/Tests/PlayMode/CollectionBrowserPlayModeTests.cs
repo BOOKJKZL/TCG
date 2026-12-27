@@ -4,12 +4,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using Gacha.Application;
 using Gacha.Domain;
 using Gacha.Pokemon.Presentation;
 using Gacha.Presentation;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Accessibility;
+using UnityEngine.Localization.Settings;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -221,6 +225,138 @@ namespace Gacha.Tests.PlayMode
                     sceneOverride.SetValue(null, oldScene);
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator JapaneseShortScreen_EmptyAlbumScrollAndBrowseOpensInstalledSets()
+        {
+            using var scene = new JapaneseShortCollection();
+            yield return scene.LoadScene();
+            ScrollView album = scene.Root.Q<ScrollView>("collection-empty-album");
+            Label title = album.Q<Label>("collection-empty-album-title");
+            VisualElement browse = album.Q("collection-empty-album-browse");
+            yield return WaitForCollection(() => title.text == "まだ集めたカードがありません" &&
+                album.verticalScroller.highValue > 0f, "Japanese empty album must overflow the short viewport.");
+            scene.AssertShortLayout(title);
+            Assert.That(MobileAccessibilityGeometry.IsVisible(album), Is.True);
+            Assert.That(album.contentViewport.worldBound.Contains(browse.worldBound.center), Is.False,
+                "The fixture must require scrolling to reach Browse.");
+            float before = album.scrollOffset.y;
+            yield return RevealCollectionTarget(browse);
+            Assert.That(album.scrollOffset.y, Is.GreaterThan(before));
+            AssertContained(album.contentViewport.worldBound, browse.worldBound, "scrolled Browse action");
+            Assert.That(browse.worldBound.height, Is.GreaterThanOrEqualTo(48f));
+
+            // One semantic activation is the callback behind a reader double-tap, not an Android gesture.
+            Assert.That(scene.Accessibility.TryActivate("collection/empty-album-browse"), Is.True);
+            ListView sets = scene.Root.Q<ListView>("set-list");
+            yield return WaitForCollection(() => !MobileAccessibilityGeometry.IsVisible(album) &&
+                MobileAccessibilityGeometry.IsVisible(sets) && sets.Q(className: "set-row")?.worldBound.height > 0f,
+                "Browse must reveal the installed sets in the same collection scene.");
+            Label firstSet = sets.Q<Label>(className: "browser-row__title");
+            scene.AssertShortLayout(firstSet);
+            Assert.That(sets.Q<ScrollView>().contentViewport.worldBound.Contains(firstSet.worldBound.center), Is.True);
+            string[] installed = sets.itemsSource.Cast<SetDefinition>().Select(set => set.Id).ToArray();
+            Assert.That(installed, Is.EquivalentTo(new[] { "language-set", "japanese-only-set" }));
+            scene.Accessibility.Refresh();
+            Assert.That(scene.Accessibility.Model.Nodes.Any(node =>
+                node.Id == "collection/sets/" + installed[0] && node.CanActivate), Is.True);
+            Assert.That(MobileAccessibilityGeometry.IsVisible(scene.Root.Q("card-page")), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator JapaneseShortScreen_DetailRetryAndSystemBackRestoreFocusAndReopenSamePrinting() =>
+            CheckJapaneseDetailReturn(useReader: true);
+
+        [UnityTest]
+        public IEnumerator JapaneseShortScreen_TouchRetryAndSystemBackRestoreLeafFocus() =>
+            CheckJapaneseDetailReturn(useReader: false);
+
+        private static IEnumerator CheckJapaneseDetailReturn(bool useReader)
+        {
+            using var reader = useReader ? new CollectionReader() : null;
+            using var scene = new JapaneseShortCollection();
+            yield return scene.LoadScene();
+            Component controller = scene.Controller;
+            Assert.That((bool)controller.GetType().GetMethod("OpenSet").Invoke(controller,
+                new object[] { "language-set" }), Is.True);
+            ListView grid = scene.Root.Q<ListView>("card-list");
+            // Deliberately use the second cell. Falling back to the first visible item must fail.
+            yield return WaitForCollection(() => grid.Q("card-tile-1")?.Q("async-card-image")
+                ?.ClassListContains("is-failed") == true, "Missing art in the second cell.");
+            VisualElement tile = grid.Q("card-tile-1");
+            Label name = tile.Q<Label>(className: "card-tile__name");
+            AsyncCardImageView thumbnail = TileImage(tile);
+            Assert.That(thumbnail.Printing.Id, Is.EqualTo(JapaneseShortCollection.PrintingId));
+            yield return RevealCollectionTarget(name, tile);
+            scene.AssertShortLayout(name);
+            if (useReader)
+                reader.ReadAndActivateSecondCard(tile, thumbnail.Printing.Id);
+            else
+                SendTap(tile, name.worldBound.center, () =>
+                    Assert.That(LeafFocus(grid), Is.SameAs(tile), "The tap must focus the originating tile."));
+
+            var sheet = (MobileSheetPresenter)GetPrivateField(controller, "detailSheet");
+            var detail = (AsyncCardImageView)GetPrivateField(controller, "detailImage");
+            yield return WaitForCollection(() => sheet.IsVisible && detail.State == AsyncCardImageState.Failed &&
+                detail.RetryVisible, "The selected detail must offer retry.");
+            Assert.That(GetProperty(controller, "DetailPrintingId"), Is.EqualTo(JapaneseShortCollection.PrintingId));
+            VisualElement retry = detail.Element.Q("card-image-retry");
+            yield return RevealCollectionTarget(retry);
+            scene.AssertShortLayout(scene.Root.Q<Label>("detail-name"));
+            scene.RestoreArtwork();
+            if (useReader)
+                reader.ActivateRetry(retry);
+            else
+                SendTap(retry, retry.worldBound.center, () =>
+                    Assert.That(LeafFocus(grid), Is.SameAs(retry), "Focus must leave the grid for the retry action."));
+            yield return WaitForCollection(() => detail.State == AsyncCardImageState.Ready &&
+                thumbnail.State == AsyncCardImageState.Ready, "Detail retry must repair the original thumbnail.");
+            Assert.That(detail.Printing.Id, Is.EqualTo(JapaneseShortCollection.PrintingId));
+            Assert.That(detail.RetryVisible, Is.False);
+            if (useReader)
+                reader.ObserveNextReturn();
+            else
+            {
+                Assert.That(LeafFocus(grid), Is.Not.SameAs(tile));
+                TestContext.WriteLine($"Sheet saved focus: {GetPrivateField(sheet, "previousFocus")}");
+            }
+            Assert.That(controller.GetComponent<SystemBackNavigation>().HandleBack(), Is.True);
+            yield return WaitForCollection(() => !sheet.IsVisible && !MobileAccessibilityGeometry.IsVisible(sheet.Root),
+                "System back must dismiss the details sheet.");
+            if (!useReader)
+            {
+                float deadline = Time.realtimeSinceStartup + 6f;
+                while (LeafFocus(grid) != tile && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+            }
+            yield return null;
+
+            // Observe the returned focus without selecting, scrolling or focusing an item in the test.
+            VisualElement returned = useReader ? reader.ReturnedCard(grid) : LeafFocus(grid);
+            Assert.That(returned, Is.SameAs(tile),
+                $"System back must restore the same cell. Reader={useReader}, public focus={grid.panel.focusController.focusedElement}");
+            Assert.That(grid.Contains(returned), Is.True);
+            Assert.That(GetProperty(controller, "DetailPrintingId"), Is.Null);
+            AsyncCardImageView repaired = TileImage(returned);
+            Assert.That(repaired, Is.SameAs(thumbnail));
+            Assert.That(returned.Q("async-card-image"), Is.SameAs(repaired.Element));
+            Assert.That(repaired.State, Is.EqualTo(AsyncCardImageState.Ready));
+            Assert.That(repaired.Printing.Id, Is.EqualTo(JapaneseShortCollection.PrintingId));
+            Assert.That(grid.Q<ScrollView>().contentViewport.worldBound.Contains(name.worldBound.center), Is.True);
+            AssertCollectionHit(returned, name);
+            scene.AssertShortLayout(name);
+            if (useReader)
+                reader.ReactivateReturnedCard();
+            else
+                SendTap(returned, name.worldBound.center);
+            yield return WaitForCollection(() => sheet.IsVisible && detail.State == AsyncCardImageState.Ready,
+                "The focused cell must reopen with its recovered art.");
+            scene.AssertShortLayout(scene.Root.Q<Label>("detail-name"));
+            Assert.That(GetProperty(controller, "DetailPrintingId"), Is.EqualTo(JapaneseShortCollection.PrintingId));
+            Assert.That(detail.Printing.Id, Is.EqualTo(JapaneseShortCollection.PrintingId));
+            Assert.That(scene.Root.Q<Label>("detail-metadata").text, Does.Contain("#094"));
+            Assert.That((int)GetProperty(controller, "OwnedCardCount"), Is.Zero);
         }
 
         [UnityTest]
@@ -905,6 +1041,308 @@ namespace Gacha.Tests.PlayMode
                     originalHaptics,
                     originalAnimationSpeed,
                     originalSound);
+            }
+        }
+
+        // Unity 6000.0 retargets focusedElement to the ListView composite root. Observe the
+        // actual leaf without calling Focus or treating the enclosing list as a matching tile.
+        private static VisualElement LeafFocus(VisualElement grid)
+        {
+            var focus = grid.panel.focusController;
+            MethodInfo leaf = focus.GetType().GetMethod("GetLeafFocusedElement",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(leaf, Is.Not.Null, "Recheck the UI Toolkit leaf-focus API for this Unity version.");
+            return leaf.Invoke(focus, null) as VisualElement;
+        }
+
+        private sealed class CollectionReader : IDisposable
+        {
+            private static readonly FieldInfo SessionField = typeof(MobileAccessibility)
+                .GetField("session", BindingFlags.Static | BindingFlags.NonPublic);
+            private readonly MobileAccessibilitySession previous = (MobileAccessibilitySession)SessionField.GetValue(null);
+            private readonly MobileAccessibilitySession session;
+            private bool observingReturn;
+            private string originId, returnedId;
+            private AccessibilityNode returnedNode;
+
+            public CollectionReader()
+            {
+                // The fixture renders into a texture. Project logical panel bounds into a detached
+                // Unity hierarchy, never into the OS. The production scene registers all actions.
+                session = new MobileAccessibilitySession(false, ProjectFrame);
+                SessionField.SetValue(null, session);
+            }
+
+            private Rect ProjectFrame(VisualElement element)
+            {
+                // Native.Update receives the focus request only on the scope change. Observe it
+                // during that first projection, before a later Refresh clears RequestedFocusId.
+                if (observingReturn && session.Model.ActiveScopeId == "collection")
+                {
+                    returnedId = session.Model.RequestedFocusId;
+                    observingReturn = false;
+                }
+                return element.worldBound;
+            }
+
+            public void ReadAndActivateSecondCard(VisualElement tile, string printingId)
+            {
+                session.Refresh();
+                Assert.That(session.Native.IsPublished, Is.False);
+                var cards = session.Model.Nodes.Where(node => node.ItemGroupId == "cards").ToArray();
+                Assert.That(cards.Length, Is.EqualTo(2));
+                originId = cards[1].Id;
+                Assert.That(originId, Is.EqualTo("collection/cards/" + printingId));
+                // Simulate forward reading before opening the sheet. No focus input follows selection.
+                foreach (var card in cards)
+                    InvokeNode(Button(card.Id), "InvokeFocusChanged", true);
+                session.Refresh();
+                AccessibilityNode origin = Button(originId);
+                Assert.That(origin.frame, Is.EqualTo(tile.worldBound));
+                Assert.That(InvokeNode(origin, "InvokeSelected"), Is.True);
+            }
+
+            public void ActivateRetry(VisualElement retry)
+            {
+                session.Refresh();
+                Assert.That(session.Model.ActiveScopeId, Is.EqualTo("collection/card-details"));
+                Assert.That(session.Native.FindNode(originId), Is.Null);
+                AccessibilityNode action = Button("collection/card-details/image-retry");
+                Assert.That(action.frame, Is.EqualTo(retry.worldBound));
+                Assert.That(InvokeNode(action, "InvokeSelected"), Is.True);
+            }
+
+            public void ObserveNextReturn()
+            {
+                session.Refresh();
+                Assert.That(session.Model.ActiveScopeId, Is.EqualTo("collection/card-details"));
+                Assert.That(session.Native.FindNode(originId), Is.Null);
+                observingReturn = true;
+            }
+
+            public VisualElement ReturnedCard(ListView grid)
+            {
+                session.Refresh();
+                Assert.That(session.Model.ActiveScopeId, Is.EqualTo("collection"));
+                Assert.That(observingReturn, Is.False, "The grid was not projected after system back.");
+                Assert.That(returnedId, Is.EqualTo(originId), "Reader focus must return to the second card.");
+                returnedNode = Button(returnedId);
+                TestContext.WriteLine($"Restored reader request: {returnedId}, detached node {returnedNode.id}");
+                return grid.Query<VisualElement>(className: "card-tile").ToList()
+                    .Single(cell => cell.worldBound == returnedNode.frame);
+            }
+
+            public void ReactivateReturnedCard() =>
+                Assert.That(InvokeNode(returnedNode, "InvokeSelected"), Is.True);
+
+            private AccessibilityNode Button(string id)
+            {
+                AccessibilityNode node = session.Native.FindNode(id);
+                Assert.That(node, Is.Not.Null, id);
+                Assert.That(node.isActive, Is.True, id);
+                Assert.That(node.role, Is.EqualTo(AccessibilityRole.Button), id);
+                Assert.That(node.state.HasFlag(AccessibilityState.Disabled), Is.False, id);
+                return node;
+            }
+
+            private static object InvokeNode(AccessibilityNode node, string method, params object[] arguments)
+            {
+                MethodInfo callback = typeof(AccessibilityNode).GetMethod(method,
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(callback, Is.Not.Null, "Recheck the Unity accessibility callback " + method);
+                return callback.Invoke(node, arguments);
+            }
+
+            public void Dispose()
+            {
+                SessionField.SetValue(null, previous);
+                session.Dispose();
+            }
+        }
+
+        private static AsyncCardImageView TileImage(VisualElement tile)
+        {
+            object data = CardTileData(tile);
+            Assert.That(data, Is.Not.Null, "The focused element must still be a bound grid cell.");
+            return (AsyncCardImageView)data.GetType().GetField("Image").GetValue(data);
+        }
+
+        private static IEnumerator WaitForCollection(Func<bool> ready, string reason)
+        {
+            float deadline = Time.realtimeSinceStartup + 6f;
+            while (!ready() && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(ready(), Is.True, reason);
+        }
+
+        private static IEnumerator RevealCollectionTarget(VisualElement target, VisualElement action = null)
+        {
+            yield return WaitForCollection(() => target.worldBound.height > 0f &&
+                MobileAccessibilityGeometry.IsVisible(target), "Missing layout for " + target.name);
+            // DynamicHeight rows and the outer card viewport are measured on successive frames.
+            for (int frame = 0; frame < 4; frame++) yield return null;
+            // Let each nested scroll view finish layout before measuring the next one.
+            for (VisualElement ancestor = target.parent; ancestor != null; ancestor = ancestor.parent)
+            {
+                if (!(ancestor is ScrollView scroll)) continue;
+                scroll.ScrollTo(target);
+                yield return null;
+                yield return null;
+            }
+            AssertCollectionHit(action ?? target, target);
+        }
+
+        private static void AssertCollectionHit(VisualElement action, VisualElement target)
+        {
+            VisualElement picked = action.panel.Pick(target.worldBound.center);
+            Assert.That(picked != null && (picked == action || action.Contains(picked)), Is.True,
+                $"Action {action.name} at {target.worldBound} is covered by {picked?.name}.");
+        }
+
+        // A fixed logical panel and memory-only services exercise the real scene, not the OS reader.
+        private sealed class JapaneseShortCollection : IDisposable, ICatalogProvider, ILanguagePreferenceStore, IContentImageSource
+        {
+            public const string PrintingId = "short-094-ja";
+            private const string ArtPath = "short-094-ja.png";
+            private readonly PropertyInfo store = StaticProperty(FindControllerType(), "CollectionProgressStoreOverride");
+            private readonly PropertyInfo loader = StaticProperty(FindControllerType(), "SceneLoaderOverride");
+            private readonly object previousStore, previousLoader;
+            private readonly CatalogSession previousCatalog = ApplicationServices.Catalog;
+            private readonly LanguageSelectionService previousLanguages = ApplicationServices.Languages;
+            private readonly IContentImageSource previousImages = ApplicationServices.Images;
+            private readonly bool motion = UIFeedbackService.ReduceMotion, haptics = UIFeedbackService.HapticsEnabled,
+                sound = UIFeedbackService.SoundEnabled;
+            private readonly float speed = UIFeedbackService.AnimationSpeed;
+            private readonly IDisposable font;
+            private UnityEngine.Localization.Locale previousLocale;
+            private PanelSettings panel;
+            private RenderTexture target;
+            private byte[] restored;
+            private string route;
+            private LanguagePreferences preferences = new LanguagePreferences("ja", "ja");
+            public Component Controller { get; private set; }
+            public VisualElement Root => Controller.GetComponent<UIDocument>().rootVisualElement;
+            public MobileAccessibilitySession Accessibility => (MobileAccessibilitySession)typeof(MobileAccessibility)
+                .GetField("session", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+            public JapaneseShortCollection()
+            {
+                previousStore = store.GetValue(null);
+                previousLoader = loader.GetValue(null);
+                var scale = new TestFontScaleSource();
+                scale.Set(2f);
+                font = MobileTypography.OverrideSourceForTests(scale);
+            }
+
+            public IEnumerator LoadScene()
+            {
+                yield return LocalizationSettings.InitializationOperation;
+                previousLocale = LocalizationSettings.SelectedLocale;
+                HomeSceneRequest.Clear();
+                store.SetValue(null, new MemoryCollectionProgressStore());
+                loader.SetValue(null, new Action<string>(scene => route = scene));
+                ConfigureCollection(new CatalogSession(this),
+                    new LanguageSelectionService(this, new[] { "en", "zh", "ja" }), this);
+                UIFeedbackService.Configure(true, false, 1f, false);
+                LocalizationSettings.SelectedLocale = LocalizationSettings.AvailableLocales.Locales
+                    .Single(locale => locale.Identifier.Code == "ja");
+                yield return SceneManager.LoadSceneAsync("004_CollectionScene", LoadSceneMode.Single);
+                Controller = FindController(FindControllerType());
+                yield return WaitUntilReady(Controller);
+                UIDocument document = Controller.GetComponent<UIDocument>();
+                panel = UnityEngine.Object.Instantiate(document.panelSettings);
+                panel.hideFlags = HideFlags.HideAndDontSave;
+                panel.scaleMode = PanelScaleMode.ConstantPixelSize;
+                panel.scale = 1f;
+                target = new RenderTexture(720, 840, 24) { hideFlags = HideFlags.HideAndDontSave };
+                Assert.That(target.Create(), Is.True);
+                panel.targetTexture = target;
+                document.panelSettings = panel;
+                var page = (MobilePageShell)GetPrivateField(Controller, "mobilePageShell");
+                var details = (MobileSheetPresenter)GetPrivateField(Controller, "detailSheet");
+                BindInsets(page, page.SafeArea);
+                BindInsets(details, details.SafeArea);
+                for (int frame = 0; frame < 4; frame++) yield return null;
+            }
+
+            private static void BindInsets(object owner, VisualElement safe)
+            {
+                ((UiToolkitSafeAreaBinding)GetPrivateField(owner, "safeAreaBinding")).Suspend();
+                safe.AddToClassList("mobile-layout--compact");
+                safe.style.paddingLeft = safe.style.paddingRight = 24f;
+                safe.style.paddingTop = 48f;
+                safe.style.paddingBottom = 72f;
+            }
+
+            public void AssertShortLayout(Label label)
+            {
+                Assert.That(route, Is.Null);
+                Assert.That(ApplicationServices.Languages.UiLanguageId, Is.EqualTo("ja"));
+                Assert.That(ApplicationServices.Languages.ContentLanguage.ResolvedLanguageId, Is.EqualTo("ja"));
+                Assert.That(Root.panel.visualTree.worldBound.size, Is.EqualTo(new Vector2(720f, 840f)));
+                Assert.That(label.resolvedStyle.fontSize,
+                    Is.EqualTo(MobileTypographyProfiles.Collection.Match(label).CompactSize * 2f).Within(0.5f),
+                    "The visible label must still use double-size text.");
+            }
+
+            // Preserve optional services by reference. Configure disposes replaced package operations.
+            private static void ConfigureCollection(CatalogSession catalog, LanguageSelectionService languages,
+                IContentImageSource images) => ApplicationServices.Configure(catalog, languages, images,
+                ApplicationServices.ProductRules, ApplicationServices.ExperienceSettings,
+                ApplicationServices.ContentPackages, ApplicationServices.ContentPackageInstaller,
+                ApplicationServices.ContentPackageOperations, ApplicationServices.ContentPackageCatalogs,
+                ApplicationServices.ContentPackageLifecycle, ApplicationServices.ContentDownloadPolicy,
+                ApplicationServices.ContentPackageQueueState);
+
+            CatalogLoadResult ICatalogProvider.Load()
+            {
+                UniversalCatalog source = BuildCardLanguageCatalog();
+                var names = new Dictionary<string, string> { ["ja"] = "テストカード" };
+                var missing = new PrintingDefinition(PrintingId, "trainer",
+                    new PrintingIdentity("pokemon", "language-set", "094", "ja", "normal"), "rare", names,
+                    imageRelativePath: ArtPath);
+                var pack = new ProductDefinition("short-pack", "pokemon", "language-set", names, "booster",
+                    new[] { "card-025-ja", PrintingId });
+                var catalog = new UniversalCatalog(source.Languages.Values, source.Games.Values, source.Sets.Values,
+                    source.Items.Values, source.Rarities.Values, source.Variants.Values,
+                    source.Printings.Values.Append(missing), new[] { pack });
+                return CatalogLoadResult.Success(catalog, catalog.Sets.Count, catalog.Items.Count, catalog.Printings.Count);
+            }
+
+            LanguagePreferences ILanguagePreferenceStore.Load() => preferences;
+            void ILanguagePreferenceStore.Save(LanguagePreferences value) => preferences = value;
+
+            public void RestoreArtwork()
+            {
+                var texture = new Texture2D(2, 2);
+                try { restored = texture.EncodeToPNG(); }
+                finally { UnityEngine.Object.Destroy(texture); }
+            }
+
+            public Task<ContentImageLoadResult> LoadAsync(string path, string expectedSha256 = null,
+                CancellationToken cancellationToken = default) => Task.FromResult(path == ArtPath && restored != null
+                ? ContentImageLoadResult.Success(path, restored, expectedSha256)
+                : ContentImageLoadResult.Failure(ContentImageLoadStatus.NotFound, path, "Missing test image."));
+
+            public void Dispose()
+            {
+                if (Controller != null) UnityEngine.Object.DestroyImmediate(Controller.gameObject);
+                if (target != null)
+                {
+                    target.Release();
+                    UnityEngine.Object.Destroy(target);
+                }
+                if (panel != null) UnityEngine.Object.Destroy(panel);
+                font.Dispose();
+                HomeSceneRequest.Clear();
+                store.SetValue(null, previousStore);
+                loader.SetValue(null, previousLoader);
+                if (previousCatalog != null && previousLanguages != null)
+                    ConfigureCollection(previousCatalog, previousLanguages, previousImages);
+                else
+                    ApplicationServices.Reset();
+                if (previousLocale != null) LocalizationSettings.SelectedLocale = previousLocale;
+                UIFeedbackService.Configure(motion, haptics, speed, sound);
             }
         }
 

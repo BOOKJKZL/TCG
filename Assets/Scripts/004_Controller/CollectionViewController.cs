@@ -125,6 +125,7 @@ public sealed class CollectionViewController : MonoBehaviour
     private DropdownField sortField;
     private SetDefinition currentSet;
     private PrintingDefinition currentDetailPrinting;
+    private CardTile detailPointerOrigin;
     private IVisualElementScheduledItem languageSwapAnimation;
     private IVisualElementScheduledItem filterAnimation;
     private IVisualElementScheduledItem searchRefresh;
@@ -234,6 +235,7 @@ public sealed class CollectionViewController : MonoBehaviour
     {
         systemBack?.DisposeBinding();
         destroyed = true;
+        detailPointerOrigin = null;
         accessibility?.Dispose();
         accessibility = null;
         cardViewportRefresh?.Pause();
@@ -309,6 +311,9 @@ public sealed class CollectionViewController : MonoBehaviour
         homePrintingUnavailable = false;
         currentSet = set;
         cardPageTitle.text = DisplayName(set);
+        // Lay out the summary before the first NEW card is read so the grid stays in place.
+        if (showingEmptyAlbum)
+            SetBrowserStatus(FormatCollectionSummary(), false);
         showingEmptyAlbum = false;
         SetVisible(emptyAlbumPage, false);
         SetVisible(setPage, false);
@@ -324,7 +329,9 @@ public sealed class CollectionViewController : MonoBehaviour
         return true;
     }
 
-    public bool ShowPrintingDetails(string printingId)
+    public bool ShowPrintingDetails(string printingId) => OpenPrintingDetails(printingId, null);
+
+    private bool OpenPrintingDetails(string printingId, CardTile pointerOrigin)
     {
         PrintingDefinition printing = null;
         if (catalog != null)
@@ -333,9 +340,13 @@ public sealed class CollectionViewController : MonoBehaviour
             return false;
 
         homePrintingUnavailable = false;
+        detailPointerOrigin = null;
         currentDetailPrinting = printing;
         filterSheet?.HideImmediately();
         RefreshPrintingDetails(printing, true);
+        // Marking NEW as seen may refresh the same tile or remove it from the filtered grid.
+        if (pointerOrigin?.Printing == printing)
+            detailPointerOrigin = pointerOrigin;
         RebuildDetailLanguageSwitcher();
         detailSheet.Show(CardUiText.Get("collection.title"));
         ApplyActionAvailability();
@@ -350,6 +361,7 @@ public sealed class CollectionViewController : MonoBehaviour
         if (next == null || string.Equals(next.Id, currentDetailPrinting.Id, StringComparison.Ordinal))
             return false;
 
+        detailPointerOrigin = null;
         currentDetailPrinting = next;
         RefreshPrintingDetails(next, true);
         RebuildDetailLanguageSwitcher();
@@ -393,6 +405,7 @@ public sealed class CollectionViewController : MonoBehaviour
     {
         if (destination == MobileDestination.Collection || navigationRequested || destroyed)
             return;
+        detailPointerOrigin = null;
         if (destination == MobileDestination.Pokedex)
         {
             pokedexController?.Open();
@@ -561,6 +574,7 @@ public sealed class CollectionViewController : MonoBehaviour
 
     private bool LoadCatalog(bool forceReload)
     {
+        detailPointerOrigin = null;
         navigationFailed = false;
         IsReady = false;
         InitializationError = null;
@@ -628,6 +642,7 @@ public sealed class CollectionViewController : MonoBehaviour
 
     private void ShowInitializationFailure(PlayerUiError error, object developerDetail)
     {
+        detailPointerOrigin = null;
         InitializationError = developerDetail?.ToString() ?? "Collection initialization failed.";
         IsReady = false;
         SetVisible(setPage, false);
@@ -1098,11 +1113,16 @@ public sealed class CollectionViewController : MonoBehaviour
             Owned = owned,
             NewBadge = newBadge,
         };
+        // The same action also serves keyboard and reader activation. Only a release captured
+        // by this tile should override the sheet's default focus restoration.
+        bool pointerRelease = false;
+        root.RegisterCallback<PointerUpEvent>(evt => pointerRelease = root.HasPointerCapture(evt.pointerId));
         tile.Action = new MobileActionControl(
             root,
-            () => ActivateCardTile(tile),
+            () => ActivateCardTile(tile, pointerRelease),
             playFeedback: false,
             feedbackLabel: name);
+        root.RegisterCallback<PointerUpEvent>(_ => pointerRelease = false);
         tile.Accessibility = MobileAccessibility.RegisterItem(tile.Action, "cards", () => tile.Printing?.Id,
             () => tile.Name.text, () => tile.Root.ClassListContains("is-new")
                 ? $"{tile.Number.text}, {tile.Rarity.text}, {tile.Owned.text}, {tile.NewBadge.text}"
@@ -1110,12 +1130,12 @@ public sealed class CollectionViewController : MonoBehaviour
         return tile;
     }
 
-    private void ActivateCardTile(CardTile tile)
+    private void ActivateCardTile(CardTile tile, bool fromPointer)
     {
         if (tile?.Printing == null || navigationRequested)
             return;
         UIFeedbackService.Play(FeedbackCue.CardFlip, true);
-        ShowPrintingDetails(tile.Printing.Id);
+        OpenPrintingDetails(tile.Printing.Id, fromPointer ? tile : null);
     }
 
     private void BindCardGridRow(VisualElement element, int index)
@@ -1130,6 +1150,8 @@ public sealed class CollectionViewController : MonoBehaviour
 
     private void BindCardTile(CardTile row, PrintingDefinition printing)
     {
+        if (detailPointerOrigin == row && row.Printing != printing)
+            detailPointerOrigin = null;
         row.Printing = printing;
         SetVisible(row.Root, printing != null);
         row.Action.SetEnabled(printing != null && !navigationRequested);
@@ -1166,6 +1188,8 @@ public sealed class CollectionViewController : MonoBehaviour
             return;
         foreach (CardTile tile in row.Tiles)
         {
+            if (detailPointerOrigin == tile)
+                detailPointerOrigin = null;
             tile.Printing = null;
             tile.Action.SetEnabled(false);
             tile.Image.Unbind();
@@ -1187,6 +1211,8 @@ public sealed class CollectionViewController : MonoBehaviour
         {
             foreach (CardTile tile in cardRow.Tiles)
             {
+                if (detailPointerOrigin == tile)
+                    detailPointerOrigin = null;
                 tile.Accessibility?.Dispose();
                 tile.Action.Dispose();
                 tile.Printing = null;
@@ -1211,23 +1237,26 @@ public sealed class CollectionViewController : MonoBehaviour
             if (ownedOnly || newOnly)
                 ApplyFilters(false);
             else
-            {
-                // Progress-only updates do not change Number/Name/Rarity ordering.
-                // Keep measured rows, images and touch targets alive; rebuilding
-                // here makes a previously visible card unpickable during re-layout.
-                cardList.Query<VisualElement>(className: "card-grid-row").ForEach(element =>
-                {
-                    if (element.userData is CardGridRow row)
-                        foreach (CardTile tile in row.Tiles) RefreshCardTileProgress(tile);
-                });
-                cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
-            }
+                RefreshCardProgressInPlace();
         }
         else if (IsReady && !navigationRequested && !navigationFailed && !homePrintingUnavailable)
         {
             UpdateSetLanding();
             ApplyActionAvailability();
         }
+    }
+
+    private void RefreshCardProgressInPlace()
+    {
+        // Progress-only updates do not change Number/Name/Rarity ordering.
+        // Keep measured rows, images and touch targets alive; rebuilding
+        // here makes a previously visible card unpickable during re-layout.
+        cardList.Query<VisualElement>(className: "card-grid-row").ForEach(element =>
+        {
+            if (element.userData is CardGridRow row)
+                foreach (CardTile tile in row.Tiles) RefreshCardTileProgress(tile);
+        });
+        cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
     }
 
     public void SetOwnedOnlyFilter(bool value)
@@ -1582,10 +1611,7 @@ public sealed class CollectionViewController : MonoBehaviour
             if (newOnly)
                 ApplyFilters(true, false);
             else
-            {
-                cardList.RefreshItems();
-                cardCount.text = FormatFilteredCardCount(cards.Count, CurrentSetTotalCount, OwnedCardCount, NewCardCount);
-            }
+                RefreshCardProgressInPlace();
             SetBrowserStatus(FormatCollectionSummary(), false);
         }
         catch (Exception exception)
@@ -1659,9 +1685,16 @@ public sealed class CollectionViewController : MonoBehaviour
         if (!dismissRequested && pokedexController?.HasRelatedCardDetails == true)
             return;
 
+        bool returnToGrid = dismissRequested && currentSet != null && detailSheet?.IsVisible == true &&
+                            pokedexController?.HasRelatedCardDetails != true && pokedexController?.IsOpen != true;
+        PrintingDefinition closedPrinting = currentDetailPrinting;
         languageSwapAnimation?.Pause();
         languageSwapAnimation = null;
-        detailSheet?.Hide();
+        // A transparent sheet still intercepts the next tap until its exit timer expires.
+        if (returnToGrid)
+            detailSheet.HideImmediately();
+        else
+            detailSheet?.Hide();
         detailImage?.Unbind();
         if (detailImage != null)
             detailImage.Element.style.opacity = 1f;
@@ -1676,8 +1709,31 @@ public sealed class CollectionViewController : MonoBehaviour
         if (detailNewBadge != null)
             SetVisible(detailNewBadge, false);
         ApplyActionAvailability();
+        CardTile origin = detailPointerOrigin;
+        detailPointerOrigin = null;
         if (dismissRequested)
             pokedexController?.ReturnFromRelatedCardDetails();
+        if (returnToGrid && origin != null)
+            RestoreCardTileFocus(origin, closedPrinting);
+    }
+
+    private void RestoreCardTileFocus(CardTile origin, PrintingDefinition printing)
+    {
+        if (destroyed || !isActiveAndEnabled || !IsReady || navigationRequested ||
+            pokedexController?.IsOpen == true || filterSheet?.IsVisible == true || detailSheet?.IsVisible == true)
+            return;
+        if (printing == null || origin.Printing != printing || currentSet?.Id != printing.Identity.SetId ||
+            !origin.Action.IsAvailable || !origin.Root.canGrabFocus || !cardList.Contains(origin.Root) ||
+            !MobileAccessibilityGeometry.IsVisible(origin.Root))
+            return;
+
+        Rect bounds = origin.Root.worldBound;
+        for (VisualElement parent = origin.Root.parent; parent != null; parent = parent.parent)
+            if (parent is ScrollView scroll && !scroll.contentViewport.worldBound.Overlaps(bounds))
+                return;
+
+        // The sheet restores the composite ListView before we restore its original tile.
+        origin.Root.Focus();
     }
 
     private void RefreshLocalizedChrome()
