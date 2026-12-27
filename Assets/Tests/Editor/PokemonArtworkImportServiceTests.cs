@@ -37,10 +37,9 @@ public sealed class PokemonArtworkImportServiceTests
     [Test]
     public async Task Import_RestartsAfterPartialDownloadAndVerifiesManifestAgainstSavedImages()
     {
-        string root = Path.Combine(Path.GetTempPath(), "artwork-import-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
+        using (var workspace = new ShortTestDirectory())
         {
+            string root = workspace.Root;
             string taxonomy = Path.Combine(root, "taxonomy.json");
             WriteTaxonomy(taxonomy);
             var options = new PokemonArtworkImportOptions
@@ -118,10 +117,6 @@ public sealed class PokemonArtworkImportServiceTests
             Assert.That(final.MissingSourceImages, Is.EqualTo(1));
             Assert.That(Directory.GetFiles(root, "*.download", SearchOption.AllDirectories), Is.Empty);
         }
-        finally
-        {
-            Directory.Delete(root, true);
-        }
     }
 
     [TestCase(false, true)]
@@ -129,10 +124,9 @@ public sealed class PokemonArtworkImportServiceTests
     [TestCase(true, false)]
     public async Task Import_ReusesImagesOnlyForTheirRecordedSource(bool interruptFirstImport, bool changeSource)
     {
-        string root = Path.Combine(Path.GetTempPath(), "artwork-source-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
+        using (var workspace = new ShortTestDirectory())
         {
+            string root = workspace.Root;
             string taxonomy = Path.Combine(root, "taxonomy.json");
             WriteTaxonomy(taxonomy);
             var options = new PokemonArtworkImportOptions
@@ -195,10 +189,6 @@ public sealed class PokemonArtworkImportServiceTests
             var repeated = await Import();
             Assert.That(handler.Requests, Is.Empty);
             Assert.That(repeated.ReusedCount, Is.EqualTo(2));
-        }
-        finally
-        {
-            Directory.Delete(root, true);
         }
     }
 

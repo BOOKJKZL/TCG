@@ -46,13 +46,19 @@ public class ContentCatalogAdapterTests
     [Test]
     public void InstalledContentFixture_BuildsCompleteCatalogAtCurrentScale()
     {
-        string contentRoot = Path.Combine(Directory.GetCurrentDirectory(), "LocalContent", "Imports");
-        if (!Directory.Exists(contentRoot))
-            Assert.Ignore("Private LocalContent fixture is not installed on this machine.");
+        string contentRoot = EditorTestInputs.Resolve().Imports;
+        Assert.That(Directory.Exists(contentRoot), Is.True, "The complete installed content fixture is required.");
 
-        IReadOnlyList<PrivateContentManifestDocument> documents = new PrivateContentManifestReader().LoadDirectory(contentRoot);
+        // LoadDirectory creates missing directories. Use the same ordering and reader without writing to the source.
+        var reader = new PrivateContentManifestReader();
+        IReadOnlyList<PrivateContentManifestDocument> documents = Directory
+            .GetFiles(contentRoot, "manifest.json", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .Select(reader.LoadFile)
+            .ToArray();
         PrintingLanguageGroupManifestDto languageGroups =
             new PrintingLanguageGroupManifestReader().LoadOptional(contentRoot);
+        Assert.That(languageGroups, Is.Not.Null, "The full fixture must include the printing language groups.");
         PrivateCatalogImportResult result = new PrivateManifestCatalogAdapter().Build(
             documents,
             languageGroupManifest: languageGroups);
@@ -72,21 +78,26 @@ public class ContentCatalogAdapterTests
         Assert.That(result.Catalog.Rarities.Count, Is.GreaterThanOrEqualTo(12));
         Assert.That(result.Catalog.Printings.Count, Is.GreaterThanOrEqualTo(result.SourceCardCount));
         Assert.That(result.Warnings, Is.Empty);
-        Assert.That(result.Catalog.Printings.Values
-            .Where(printing => !string.IsNullOrWhiteSpace(printing.ImageRelativePath))
-            .All(printing => File.Exists(Path.Combine(
-                contentRoot,
-                printing.ImageRelativePath.Replace('/', Path.DirectorySeparatorChar)))), Is.True);
-        if (languageGroups != null)
+        var images = result.Catalog.Printings.Values
+            .Select(printing => printing.ImageRelativePath)
+            .Where(path => !string.IsNullOrWhiteSpace(path));
+        Assert.That(images.Any(), Is.True);
+        string prefix = contentRoot + Path.DirectorySeparatorChar;
+        Assert.That(images.All(relative =>
         {
-            Assert.That(languageGroups.Groups, Has.Count.EqualTo(147));
-            Assert.That(result.Catalog.PrintingLanguageGroups.Count,
-                Is.GreaterThanOrEqualTo(languageGroups.Groups.Count),
-                "Every accepted source group must expose at least one common runtime variant.");
-            Assert.That(result.Catalog.PrintingLanguageGroups.All(group =>
-                group.PrintingIds.Select(id => result.Catalog.Printings[id].Identity.LanguageId)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).Count() == group.PrintingIds.Count), Is.True);
-        }
+            if (Path.IsPathRooted(relative))
+                return false;
+            string path = Path.GetFullPath(Path.Combine(contentRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+            return path.StartsWith(prefix, StringComparison.Ordinal) && File.Exists(path);
+        }), Is.True, "Every referenced image must exist under the full content root.");
+
+        Assert.That(languageGroups.Groups, Has.Count.EqualTo(147));
+        Assert.That(result.Catalog.PrintingLanguageGroups.Count,
+            Is.GreaterThanOrEqualTo(languageGroups.Groups.Count),
+            "Every accepted source group must expose at least one common runtime variant.");
+        Assert.That(result.Catalog.PrintingLanguageGroups.All(group =>
+            group.PrintingIds.Select(id => result.Catalog.Printings[id].Identity.LanguageId)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() == group.PrintingIds.Count), Is.True);
     }
 
     [Test]

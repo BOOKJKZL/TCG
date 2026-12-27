@@ -7,20 +7,20 @@ using NUnit.Framework;
 
 public sealed class PokemonCardSubjectPackagePublisherTests
 {
-    private string root;
+    private ShortTestDirectory workspace;
+    private string root => workspace.Root;
 
     [SetUp]
     public void SetUp()
     {
-        root = Path.Combine(Path.GetTempPath(), "pokemon-links-package-" + Guid.NewGuid().ToString("N"));
+        workspace = new ShortTestDirectory();
         Directory.CreateDirectory(Path.Combine(root, "source"));
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(root))
-            Directory.Delete(root, true);
+        workspace?.Dispose();
     }
 
     [Test]

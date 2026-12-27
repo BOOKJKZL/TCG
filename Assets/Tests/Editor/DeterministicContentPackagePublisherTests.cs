@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,72 @@ using Gacha.Application;
 using Gacha.EditorTools.Content;
 using Gacha.Infrastructure.Content;
 using NUnit.Framework;
+
+// Keep the package hashes and .download suffixes intact under long Unity job paths.
+internal sealed class ShortTestDirectory : IDisposable
+{
+#if UNITY_EDITOR_WIN
+    [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", ExactSpelling = true,
+        CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateDirectory(string path, IntPtr securityAttributes);
+#else
+    [DllImport("libc", EntryPoint = "mkdir", SetLastError = true)]
+    private static extern int Mkdir(string path, uint mode);
+#endif
+
+    public string Root { get; private set; }
+
+    public ShortTestDirectory() : this(16) { }
+
+    // Batch installation adds two GUIDs. A direct four-character output keeps current.webp
+    // at 258 characters under the 114-character managed temp path.
+    public static ShortTestDirectory ForBatchOutput() => new ShortTestDirectory(4);
+
+    private ShortTestDirectory(int nameLength)
+    {
+        string parent = Path.GetFullPath(Path.GetTempPath());
+        string run = Environment.GetEnvironmentVariable("STUDIO_RUN_DIR");
+        if (!string.IsNullOrEmpty(run))
+        {
+            string managed = Path.GetFullPath(Path.Combine(run, "temp"));
+            Assert.That(parent.TrimEnd(Path.DirectorySeparatorChar), Is.EqualTo(managed),
+                "Unity must use the current job's managed temporary directory.");
+        }
+
+        // CreateDirectoryW/mkdir atomically reject existing entries. Never adopt one for cleanup.
+        for (int attempt = 0; attempt < 8; ++attempt)
+        {
+            string candidate = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, nameLength));
+#if UNITY_EDITOR_WIN
+            bool created = CreateDirectory(candidate, IntPtr.Zero);
+            int error = Marshal.GetLastWin32Error();
+            if (!created && (error == 183 || error == 80)) // ERROR_ALREADY_EXISTS / ERROR_FILE_EXISTS
+                continue;
+#else
+            bool created = Mkdir(candidate, 448); // 0700
+            int error = Marshal.GetLastWin32Error();
+            if (!created && error == 17) // EEXIST
+                continue;
+#endif
+            if (!created)
+                throw new IOException($"Cannot create temporary directory {candidate} (OS error {error}).");
+
+            Root = candidate;
+            return;
+        }
+        throw new IOException("Unable to reserve a unique temporary directory.");
+    }
+
+    public void Dispose()
+    {
+        if (Root == null)
+            return;
+        if ((File.GetAttributes(Root) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Refusing to remove a redirected test directory.");
+        Directory.Delete(Root, true);
+        Root = null;
+    }
+}
 
 public class DeterministicContentPackagePublisherTests
 {
@@ -23,14 +90,15 @@ public class DeterministicContentPackagePublisherTests
         public long GetAvailableBytes() => long.MaxValue;
     }
 
-    private string root;
+    private ShortTestDirectory workspace;
+    private string root => workspace.Root;
     private string source;
     private string output;
 
     [SetUp]
     public void SetUp()
     {
-        root = Path.Combine(Path.GetTempPath(), "gacha-publisher-" + Guid.NewGuid().ToString("N"));
+        workspace = new ShortTestDirectory();
         source = Path.Combine(root, "source", "en", "fixture");
         output = Path.Combine(root, "release");
         Directory.CreateDirectory(Path.Combine(source, "images"));
@@ -43,8 +111,7 @@ public class DeterministicContentPackagePublisherTests
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(root))
-            Directory.Delete(root, true);
+        workspace?.Dispose();
     }
 
     [Test]
@@ -248,15 +315,16 @@ public class DeterministicContentPackagePublisherTests
             "\"SeriesName\":\"Fixture\",\"ReleaseDate\":\"2000-01-01\"," +
             "\"OfficialCardCount\":0,\"TotalCardCount\":0},\"Cards\":[],\"Errors\":[]}");
 
+        using var batchOutput = ShortTestDirectory.ForBatchOutput();
         ContentPackagePublishResult result = ContentPackagePublisherBatch.Publish(
-            output,
+            batchOutput.Root,
             1,
             1,
             "1.0.0",
             new[] { new ContentPackagePublisherBatch.ImportedSet("en", "fixture", source) });
 
         Assert.That(result.Packages.Count, Is.EqualTo(1));
-        Assert.That(Directory.GetDirectories(output, ".verification-*"), Is.Empty);
+        Assert.That(Directory.GetDirectories(batchOutput.Root, ".verification-*"), Is.Empty);
     }
 
     [Test]
@@ -278,8 +346,9 @@ public class DeterministicContentPackagePublisherTests
             "\"ImageRelativePath\":\"images\\\\current.webp\",\"ImageSha256\":\"hash\"," +
             "\"Variants\":{\"Normal\":true}}],\"Errors\":[]}");
 
+        using var batchOutput = ShortTestDirectory.ForBatchOutput();
         ContentPackagePublishResult result = ContentPackagePublisherBatch.Publish(
-            output,
+            batchOutput.Root,
             2,
             2,
             "2.0.0",

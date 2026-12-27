@@ -132,7 +132,8 @@ public class R2ReleasePublisherTests
         }
     }
 
-    private string root;
+    private ShortTestDirectory workspace;
+    private string root => workspace.Root;
     private string source;
     private string release;
     private string config;
@@ -140,7 +141,7 @@ public class R2ReleasePublisherTests
     [SetUp]
     public void SetUp()
     {
-        root = Path.Combine(Path.GetTempPath(), "gacha-r2-publisher-" + Guid.NewGuid().ToString("N"));
+        workspace = new ShortTestDirectory();
         source = Path.Combine(root, "source");
         release = Path.Combine(root, "release");
         config = Path.Combine(root, "private", "remote-content.json");
@@ -159,8 +160,7 @@ public class R2ReleasePublisherTests
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(root))
-            Directory.Delete(root, true);
+        workspace?.Dispose();
     }
 
     [Test]

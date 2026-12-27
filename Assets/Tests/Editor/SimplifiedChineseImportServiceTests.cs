@@ -12,21 +12,19 @@ using NUnit.Framework;
 
 public class SimplifiedChineseImportServiceTests
 {
-    private string temporaryDirectory;
+    private ShortTestDirectory workspace;
+    private string temporaryDirectory => workspace.Root;
 
     [SetUp]
     public void SetUp()
     {
-        temporaryDirectory = Path.Combine(
-            Path.GetTempPath(), "gacha-zh-cn-import-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(temporaryDirectory);
+        workspace = new ShortTestDirectory();
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(temporaryDirectory))
-            Directory.Delete(temporaryDirectory, true);
+        workspace?.Dispose();
     }
 
     [Test]
