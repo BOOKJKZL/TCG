@@ -81,6 +81,42 @@ public class CachedContentPackageCatalogProviderTests
         }
     }
 
+    [TestCase(ContentPackageCatalogFailureReason.AppUpdateRequired)]
+    [TestCase(ContentPackageCatalogFailureReason.UnsupportedFormat)]
+    [TestCase(ContentPackageCatalogFailureReason.InvalidCatalog)]
+    public async Task FailedResponse_OnlyAnExistingReadableCacheCanReplaceTheFailure(
+        ContentPackageCatalogFailureReason reason)
+    {
+        var rejection = ContentPackageCatalogLoadResult.Failure("fixture", reason);
+        using (var empty = Cached(rejection, sourceUri))
+        {
+            var failed = await empty.LoadAsync(CancellationToken.None);
+            Assert.That(failed.FailureReason, Is.EqualTo(reason));
+            Assert.That(File.Exists(cachePath), Is.False);
+        }
+
+        using (var online = Cached(Success(Catalog(7, 'a')), sourceUri))
+            Assert.That((await online.LoadAsync(CancellationToken.None)).Succeeded, Is.True);
+        byte[] previous = File.ReadAllBytes(cachePath);
+        using (var cached = Cached(rejection, sourceUri))
+        {
+            var fallback = await cached.LoadAsync(CancellationToken.None);
+            Assert.That(fallback.UsedCachedCatalog, Is.True);
+            Assert.That(fallback.Catalog.Revision, Is.EqualTo(7));
+            Assert.That(fallback.FailureReason, Is.EqualTo(ContentPackageCatalogFailureReason.None));
+            Assert.That(File.ReadAllBytes(cachePath), Is.EqualTo(previous));
+        }
+
+        File.WriteAllText(cachePath, "{");
+        using (var broken = Cached(rejection, sourceUri))
+        {
+            var failed = await broken.LoadAsync(CancellationToken.None);
+            Assert.That(failed.Succeeded, Is.False);
+            Assert.That(failed.FailureReason, Is.EqualTo(reason));
+            Assert.That(File.ReadAllText(cachePath), Is.EqualTo("{"));
+        }
+    }
+
     [Test]
     public async Task CacheFromDifferentConfiguredSource_IsRejected()
     {

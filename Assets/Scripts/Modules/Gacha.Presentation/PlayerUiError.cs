@@ -15,7 +15,9 @@ namespace Gacha.Presentation
         VerificationFailed,
         InsufficientSpace,
         ServiceUnavailable,
-        Unexpected
+        Unexpected,
+        UpdateRequired,
+        CatalogUnsupported
     }
 
     public enum PlayerUiErrorAction
@@ -78,6 +80,20 @@ namespace Gacha.Presentation
             return isOffline
                 ? Create(PlayerUiErrorCode.Offline)
                 : Create(PlayerUiErrorCode.Unexpected);
+        }
+
+        public static PlayerUiError FromPackageCatalog(ContentPackageCatalogLoadResult result, bool isOffline)
+        {
+            // A rejected response can arrive even when the network monitor reports offline.
+            if (result?.Succeeded == true)
+                return null;
+            return result?.FailureReason switch
+            {
+                ContentPackageCatalogFailureReason.AppUpdateRequired => Create(PlayerUiErrorCode.UpdateRequired),
+                ContentPackageCatalogFailureReason.UnsupportedFormat => Create(PlayerUiErrorCode.CatalogUnsupported),
+                ContentPackageCatalogFailureReason.InvalidCatalog => Create(PlayerUiErrorCode.CatalogCorrupt),
+                _ => FromDetail(result?.ErrorMessage, isOffline)
+            };
         }
 
         public static PlayerUiError FromDetail(string developerDetail, bool isOffline = false)
@@ -157,6 +173,8 @@ namespace Gacha.Presentation
             {
                 PlayerUiErrorCode.NotInstalled => new PlayerUiError(
                     code, PlayerUiErrorAction.ManageContent, PlayerUiErrorAction.Home, PlayerUiErrorAction.Close),
+                PlayerUiErrorCode.UpdateRequired or PlayerUiErrorCode.CatalogUnsupported =>
+                    new PlayerUiError(code, PlayerUiErrorAction.Home, PlayerUiErrorAction.Close),
                 PlayerUiErrorCode.Offline => new PlayerUiError(
                     code, PlayerUiErrorAction.Retry, PlayerUiErrorAction.ManageContent,
                     PlayerUiErrorAction.Home, PlayerUiErrorAction.Close),
@@ -190,6 +208,8 @@ namespace Gacha.Presentation
             PlayerUiErrorCode.NotInstalled => "not_installed",
             PlayerUiErrorCode.Offline => "offline",
             PlayerUiErrorCode.CatalogCorrupt => "catalog_corrupt",
+            PlayerUiErrorCode.UpdateRequired => "update_required",
+            PlayerUiErrorCode.CatalogUnsupported => "catalog_unsupported",
             PlayerUiErrorCode.VerificationFailed => "verification_failed",
             PlayerUiErrorCode.InsufficientSpace => "insufficient_space",
             PlayerUiErrorCode.ServiceUnavailable => "service_unavailable",

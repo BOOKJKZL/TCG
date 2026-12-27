@@ -1793,6 +1793,22 @@ MonoBehaviour:
     m_Localized: "The missing image does not affect your collection record."
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445968
+    m_Localized: "Game update required"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445969
+    m_Localized: "Update the game to get new content. Return to the main menu to keep playing with installed sets."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445970
+    m_Localized: "Unsupported list format"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445971
+    m_Localized: "This version can't read the new content list format. Return to the main menu to play with installed sets."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -1767,6 +1767,22 @@ MonoBehaviour:
     m_Key: collection.detail.image_progress_preserved
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445968
+    m_Key: player_error.update_required.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445969
+    m_Key: player_error.update_required.body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445970
+    m_Key: player_error.catalog_unsupported.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445971
+    m_Key: player_error.catalog_unsupported.body
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

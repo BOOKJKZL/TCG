@@ -535,7 +535,7 @@ namespace Gacha.Presentation
 
         public bool StartOrRetryPackage(string packageId)
         {
-            if (packageId == null || catalog?.Find(packageId) == null)
+            if (!IsReady || !catalogQueryAllowed || packageId == null || catalog?.Find(packageId) == null)
                 return false;
             ContentPackageInstallCoordinator operation = EnsureOperation(packageId);
             ContentPackageOperationState state = operation.Current.State;
@@ -771,7 +771,8 @@ namespace Gacha.Presentation
 
         public bool RetryCatalog()
         {
-            if (destroyed || errorPresenter == null)
+            if (destroyed || errorPresenter == null ||
+                errorPresenter.Current?.Supports(PlayerUiErrorAction.Retry) == false)
                 return false;
             UIFeedbackService.Play(FeedbackCue.ButtonClick);
             _ = ReloadAfterSuspendAsync();
@@ -978,7 +979,7 @@ namespace Gacha.Presentation
             refreshAction = new MobileActionControl(refreshRoot, RefreshClicked);
             filterAction = new MobileActionControl(filterRoot, ToggleFilters);
             errorRetryAction = new MobileActionControl(errorRetryRoot, () => RetryCatalog());
-            errorHomeAction = new MobileActionControl(errorHomeRoot, BackToMenu);
+            errorHomeAction = new MobileActionControl(errorHomeRoot, () => NavigatePrimary(MobileDestination.Home));
             clearLaunchAction = new MobileActionControl(clearLaunchRoot, ClearRecommendedLaunch);
             mobilePageShell = new MobilePageShell("content-management");
             mobilePageShell.Root.AddToClassList("content-management");
@@ -1245,7 +1246,9 @@ namespace Gacha.Presentation
                     if (destroyed || generation != loadGeneration)
                         return;
                     if (result == null || !result.Succeeded)
-                        ApplyCatalogFailure(generation, result?.ErrorMessage ?? "No catalog result was returned.");
+                        ApplyCatalogFailure(generation, result?.ErrorMessage ?? "No catalog result was returned.",
+                            PlayerUiErrorMapper.FromPackageCatalog(result,
+                                downloadPolicy?.GetNetworkType() == ContentNetworkType.Offline));
                     else
                         ApplyCatalog(generation, result);
                 });
@@ -2254,6 +2257,11 @@ namespace Gacha.Presentation
                 : message.Trim();
             IsReady = false;
             catalogQueryAllowed = false;
+            catalog = null;
+            library = null;
+            downloadPreflight = null;
+            launchedRecommendationId = null;
+            RefreshLaunchBanner();
             if (installQueue != null)
             {
                 installQueue.Changed -= queueChanged;
@@ -2289,7 +2297,7 @@ namespace Gacha.Presentation
             errorPresenter?.Show(safeError);
             RefreshCatalogErrorText(safeError);
             if (refreshAction != null)
-                refreshAction.Allowed = true;
+                refreshAction.Allowed = safeError.Supports(PlayerUiErrorAction.Retry);
         }
 
         private void ApplyOperation(string packageId, ContentPackageOperationSnapshot snapshot)
@@ -2416,7 +2424,7 @@ namespace Gacha.Presentation
 
         private void StartConfirmedPackage(string packageId, bool mobileConsent)
         {
-            if (destroyed || downloadPolicy == null || catalog?.Find(packageId) == null)
+            if (destroyed || !IsReady || !catalogQueryAllowed || downloadPolicy == null || catalog?.Find(packageId) == null)
                 return;
             ContentPackageSelectionSummary summary = ContentPackageLibrary.SummarizeSelection(
                 catalog,
@@ -2605,11 +2613,7 @@ namespace Gacha.Presentation
             }
         }
 
-        private void RefreshClicked()
-        {
-            UIFeedbackService.Play(FeedbackCue.ButtonClick);
-            _ = ReloadAfterSuspendAsync();
-        }
+        private void RefreshClicked() => RetryCatalog();
 
         private void BackToMenu()
         {

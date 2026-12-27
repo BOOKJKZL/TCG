@@ -143,6 +143,32 @@ public sealed class PlayerUiErrorTests
             Is.EqualTo(PlayerUiErrorCode.VerificationFailed));
     }
 
+    [TestCase(ContentPackageCatalogFailureReason.AppUpdateRequired, PlayerUiErrorCode.UpdateRequired, false)]
+    [TestCase(ContentPackageCatalogFailureReason.UnsupportedFormat, PlayerUiErrorCode.CatalogUnsupported, false)]
+    [TestCase(ContentPackageCatalogFailureReason.InvalidCatalog, PlayerUiErrorCode.CatalogCorrupt, true)]
+    public void RejectedCatalog_ContentReasonTakesPriorityOverNetworkHint(
+        ContentPackageCatalogFailureReason reason, PlayerUiErrorCode code, bool canRetry)
+    {
+        var result = ContentPackageCatalogLoadResult.Failure("same diagnostic", reason);
+        foreach (bool offline in new[] { false, true })
+        {
+            var error = PlayerUiErrorMapper.FromPackageCatalog(result, offline);
+            Assert.That(error.Code, Is.EqualTo(code));
+            Assert.That(error.Supports(PlayerUiErrorAction.Retry), Is.EqualTo(canRetry));
+            Assert.That(error.Supports(PlayerUiErrorAction.Home), Is.True);
+        }
+    }
+
+    [Test]
+    public void CatalogTransportErrors_DoNotClassifyByUntrustedText()
+    {
+        var result = ContentPackageCatalogLoadResult.Failure("Catalog requires app 99.0.0 or later");
+        var offline = PlayerUiErrorMapper.FromPackageCatalog(result, true);
+        Assert.That(offline.Code, Is.EqualTo(PlayerUiErrorCode.Offline));
+        Assert.That(offline.Supports(PlayerUiErrorAction.Retry), Is.True);
+        Assert.That(PlayerUiErrorMapper.FromPackageCatalog(result, false).Code, Is.EqualTo(PlayerUiErrorCode.Unexpected));
+    }
+
     [Test]
     public void MessageOnlyFailure_IsUnexpectedAndNeverAppearsInLocalizedCopy()
     {

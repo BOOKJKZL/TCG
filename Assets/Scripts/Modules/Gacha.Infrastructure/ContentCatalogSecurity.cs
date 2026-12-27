@@ -56,15 +56,28 @@ namespace Gacha.Infrastructure.Content
             int contentSchemaVersion,
             int ruleSchemaVersion,
             ContentCatalogSignature signature,
-            byte[] canonicalPayload)
+            byte[] canonicalPayload) =>
+            Validate(minimumAppVersion, contentSchemaVersion, ruleSchemaVersion, signature, canonicalPayload, out _);
+
+        internal string Validate(
+            string minimumAppVersion,
+            int contentSchemaVersion,
+            int ruleSchemaVersion,
+            ContentCatalogSignature signature,
+            byte[] canonicalPayload,
+            out ContentPackageCatalogFailureReason reason)
         {
+            reason = ContentPackageCatalogFailureReason.InvalidCatalog;
             if (minimumAppVersion == null ||
                 !string.Equals(minimumAppVersion, minimumAppVersion.Trim(), StringComparison.Ordinal))
                 return "Catalog minAppVersion cannot contain surrounding whitespace.";
             if (!SemanticVersion.TryParse(minimumAppVersion, out SemanticVersion minimum))
                 return "Catalog minAppVersion must be a semantic version.";
             if (ParsedCurrentAppVersion.CompareTo(minimum) < 0)
+            {
+                reason = ContentPackageCatalogFailureReason.AppUpdateRequired;
                 return $"Catalog requires app {minimumAppVersion} or later; current app is {CurrentAppVersion}.";
+            }
             if (contentSchemaVersion != SupportedContentSchemaVersion)
                 return $"Catalog content schema {contentSchemaVersion} is incompatible; app supports {SupportedContentSchemaVersion}.";
             if (ruleSchemaVersion != SupportedRuleSchemaVersion)
@@ -73,9 +86,10 @@ namespace Gacha.Infrastructure.Content
                 return "Catalog signature is missing.";
             if (canonicalPayload == null || canonicalPayload.Length == 0)
                 return "Catalog canonical payload is empty.";
-            return signatureVerifier.Verify(signature, canonicalPayload, out string error)
-                ? null
-                : error ?? "Catalog signature is invalid.";
+            if (!signatureVerifier.Verify(signature, canonicalPayload, out string error))
+                return error ?? "Catalog signature is invalid.";
+            reason = ContentPackageCatalogFailureReason.None;
+            return null;
         }
     }
 

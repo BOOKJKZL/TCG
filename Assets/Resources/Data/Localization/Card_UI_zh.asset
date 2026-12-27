@@ -1784,6 +1784,22 @@ MonoBehaviour:
     m_Localized: "缺少卡图不会影响这张卡的收藏记录。"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445968
+    m_Localized: "需要更新游戏"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445969
+    m_Localized: "更新游戏即可获取新内容。返回主菜单后，仍可使用已安装的内容。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445970
+    m_Localized: "不支持新版目录格式"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445971
+    m_Localized: "当前版本无法读取新版内容目录。返回主菜单后，仍可使用已安装的内容。"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

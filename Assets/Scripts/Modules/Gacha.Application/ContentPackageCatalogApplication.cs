@@ -255,14 +255,25 @@ namespace Gacha.Application
         }
     }
 
+    public enum ContentPackageCatalogFailureReason
+    {
+        None,
+        Unspecified,
+        AppUpdateRequired,
+        UnsupportedFormat,
+        InvalidCatalog
+    }
+
     public sealed class ContentPackageCatalogLoadResult
     {
         private ContentPackageCatalogLoadResult(
             ContentPackageCatalog catalog,
             string errorMessage,
             string warningMessage,
-            bool usedCachedCatalog)
+            bool usedCachedCatalog,
+            ContentPackageCatalogFailureReason failureReason = ContentPackageCatalogFailureReason.None)
         {
+            FailureReason = failureReason;
             Catalog = catalog;
             ErrorMessage = errorMessage;
             WarningMessage = warningMessage;
@@ -270,6 +281,7 @@ namespace Gacha.Application
         }
 
         public ContentPackageCatalog Catalog { get; }
+        public ContentPackageCatalogFailureReason FailureReason { get; }
         public string ErrorMessage { get; }
         public string WarningMessage { get; }
         public bool UsedCachedCatalog { get; }
@@ -287,7 +299,11 @@ namespace Gacha.Application
                 usedCachedCatalog);
         }
 
-        public static ContentPackageCatalogLoadResult Failure(string errorMessage)
+        public static ContentPackageCatalogLoadResult Failure(string errorMessage) =>
+            Failure(errorMessage, ContentPackageCatalogFailureReason.Unspecified);
+
+        public static ContentPackageCatalogLoadResult Failure(
+            string errorMessage, ContentPackageCatalogFailureReason reason)
         {
             return new ContentPackageCatalogLoadResult(
                 null,
@@ -295,7 +311,9 @@ namespace Gacha.Application
                     ? "Content package catalog could not be loaded."
                     : errorMessage.Trim(),
                 null,
-                false);
+                false,
+                reason == ContentPackageCatalogFailureReason.None
+                    ? ContentPackageCatalogFailureReason.Unspecified : reason);
         }
     }
 

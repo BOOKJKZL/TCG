@@ -26,7 +26,8 @@ namespace Gacha.Infrastructure.Content
         public ContentPackageCatalogLoadResult Read(string json, Uri catalogUri)
         {
             if (string.IsNullOrWhiteSpace(json))
-                return ContentPackageCatalogLoadResult.Failure("Content package catalog JSON is empty.");
+                return ContentPackageCatalogLoadResult.Failure("Content package catalog JSON is empty.",
+                    ContentPackageCatalogFailureReason.InvalidCatalog);
             if (catalogUri == null || !catalogUri.IsAbsoluteUri)
                 return ContentPackageCatalogLoadResult.Failure("Content package catalog URI must be absolute.");
 
@@ -36,11 +37,13 @@ namespace Gacha.Infrastructure.Content
                     json,
                     new JsonSerializerSettings { MissingMemberHandling = MissingMemberHandling.Error });
                 if (dto == null)
-                    return ContentPackageCatalogLoadResult.Failure("Content package catalog JSON has no root object.");
+                    return ContentPackageCatalogLoadResult.Failure("Content package catalog JSON has no root object.",
+                        ContentPackageCatalogFailureReason.InvalidCatalog);
                 if (dto.SchemaVersion < ContentPackageCatalog.MinimumSupportedSchemaVersion ||
                     dto.SchemaVersion > ContentPackageCatalog.MaximumSupportedSchemaVersion)
-                    throw new InvalidDataException(
-                        $"Content package catalog schema {dto.SchemaVersion} is not supported.");
+                    return ContentPackageCatalogLoadResult.Failure(
+                        $"Content package catalog is invalid: Content package catalog schema {dto.SchemaVersion} is not supported.",
+                        RejectedSchemaReason(json));
 
                 var entries = new List<ContentPackageCatalogEntry>();
                 if (dto.Packages != null)
@@ -129,9 +132,11 @@ namespace Gacha.Infrastructure.Content
                     dto.ContentSchemaVersion,
                     dto.RuleSchemaVersion,
                     signature,
-                    canonicalPayload);
+                    canonicalPayload,
+                    out ContentPackageCatalogFailureReason reason);
                 if (compatibilityError != null)
-                    throw new InvalidDataException(compatibilityError);
+                    return ContentPackageCatalogLoadResult.Failure(
+                        "Content package catalog is invalid: " + compatibilityError, reason);
 
                 return ContentPackageCatalogLoadResult.Success(new ContentPackageCatalog(
                     dto.SchemaVersion,
@@ -146,7 +151,43 @@ namespace Gacha.Infrastructure.Content
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 return ContentPackageCatalogLoadResult.Failure(
-                    "Content package catalog is invalid: " + exception.Message);
+                    "Content package catalog is invalid: " + exception.Message,
+                    exception is JsonException
+                        ? RejectedSchemaReason(json)
+                        : ContentPackageCatalogFailureReason.InvalidCatalog);
+            }
+        }
+
+        // Strict DTO decoding also rejects fields introduced by a newer schema.
+        // Inspect only a rejected document. This path must never accept or install it.
+        private static ContentPackageCatalogFailureReason RejectedSchemaReason(string json)
+        {
+            const ContentPackageCatalogFailureReason invalid = ContentPackageCatalogFailureReason.InvalidCatalog;
+            try
+            {
+                using (var reader = new JsonTextReader(new StringReader(json)))
+                {
+                    if (!reader.Read() || reader.TokenType != JsonToken.StartObject)
+                        return invalid;
+                    bool newer = false;
+                    while (reader.Read())
+                    {
+                        if (reader.Depth == 0 && reader.TokenType == JsonToken.EndObject)
+                            return newer && !reader.Read() ? ContentPackageCatalogFailureReason.UnsupportedFormat : invalid;
+                        if (reader.Depth != 1 || reader.TokenType != JsonToken.PropertyName ||
+                            !string.Equals((string)reader.Value, "schemaVersion", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (newer || !reader.Read() || reader.TokenType != JsonToken.Integer ||
+                            !(reader.Value is long version) || version <= ContentPackageCatalog.MaximumSupportedSchemaVersion)
+                            return invalid;
+                        newer = true;
+                    }
+                    return invalid;
+                }
+            }
+            catch (JsonException)
+            {
+                return invalid;
             }
         }
 

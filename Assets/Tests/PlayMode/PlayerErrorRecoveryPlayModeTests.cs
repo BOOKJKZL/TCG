@@ -2,12 +2,14 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Gacha.Application;
 using Gacha.Presentation;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Localization.Settings;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -251,6 +253,146 @@ namespace Gacha.Tests.PlayMode
             }
         }
 
+        private sealed class RejectedPackageCatalogProvider : IContentPackageCatalogProvider
+        {
+            public ContentPackageCatalogFailureReason Reason { get; }
+            public int Calls { get; private set; }
+
+            public RejectedPackageCatalogProvider(ContentPackageCatalogFailureReason reason) => Reason = reason;
+
+            public Task<ContentPackageCatalogLoadResult> LoadAsync(CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Calls++;
+                return Task.FromResult(ContentPackageCatalogLoadResult.Failure(Sentinel, Reason));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ContentCatalogRejections_LocalizeRecoveryActionsWithoutInstalling()
+        {
+            var cases = new[]
+            {
+                (reason: ContentPackageCatalogFailureReason.AppUpdateRequired, key: "update_required", retry: false),
+                (reason: ContentPackageCatalogFailureReason.UnsupportedFormat, key: "catalog_unsupported", retry: false),
+                (reason: ContentPackageCatalogFailureReason.InvalidCatalog, key: "catalog_corrupt", retry: true)
+            };
+            Type type = typeof(ContentManagementController);
+            FieldInfo loader = type.GetField("sceneLoaderOverrideForTests", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(loader, Is.Not.Null);
+            PropertyInfo catalogOverride = type.GetProperty(nameof(ContentManagementController.CatalogProviderOverride));
+            PropertyInfo factoryOverride = type.GetProperty(nameof(ContentManagementController.OperationFactoryOverride));
+            object previousCatalog = catalogOverride.GetValue(null);
+            object previousFactory = factoryOverride.GetValue(null);
+            if (!ApplicationServices.IsConfigured)
+                FindRuntimeType("GameApplicationBootstrap").GetMethod("EnsureConfigured").Invoke(null, null);
+            yield return LocalizationSettings.InitializationOperation;
+            string originalLanguage = ApplicationServices.Languages.UiLanguageId;
+            string previousReturn = ContentReturnNavigation.ConsumeOrDefault(null);
+            var factory = new NoInstallFactory();
+            ContentManagementController controller = null;
+            try
+            {
+                ContentManagementController.OperationFactoryOverride = factory;
+                foreach (var scenario in cases)
+                {
+                    var provider = new RejectedPackageCatalogProvider(scenario.reason);
+                    ContentManagementController.CatalogProviderOverride = provider;
+                    yield return SceneManager.LoadSceneAsync("006_ContentScene", LoadSceneMode.Single);
+                    controller = UnityEngine.Object.FindFirstObjectByType<ContentManagementController>();
+                    Assert.That(controller, Is.Not.Null);
+                    string destination = null;
+                    loader.SetValue(controller, (Action<string>)(scene => destination = scene));
+                    float deadline = Time.realtimeSinceStartup + 5f;
+                    while (string.IsNullOrWhiteSpace(controller.InitializationError) && Time.realtimeSinceStartup < deadline)
+                        yield return null;
+                    Assert.That(provider.Calls, Is.EqualTo(1), scenario.key);
+                    Assert.That(controller.InitializationError, Is.Not.Null.And.Not.Empty, scenario.key);
+                    VisualElement root = controller.GetComponent<UIDocument>().rootVisualElement;
+                    VisualElement panel = root.Q("content-error-panel");
+                    Label title = panel.Q<Label>("content-error-title");
+                    Label body = panel.Q<Label>("content-error-body");
+                    VisualElement retry = panel.Q("content-error-retry");
+                    VisualElement home = panel.Q("content-error-home");
+                    var titles = new HashSet<string>();
+                    var bodies = new HashSet<string>();
+                    foreach (string language in new[] { "en", "zh", "ja" })
+                    {
+                        string context = scenario.key + " / " + language;
+                        ApplicationServices.Languages.SelectUiLanguage(language);
+                        var locale = LocalizationSettings.AvailableLocales.GetLocale(language);
+                        Assert.That(locale, Is.Not.Null, context);
+                        var table = LocalizationSettings.StringDatabase.GetTableAsync(CardUiText.TableName, locale);
+                        deadline = Time.realtimeSinceStartup + 5f;
+                        while ((!table.IsDone || LocalizationSettings.SelectedLocale != locale) &&
+                               Time.realtimeSinceStartup < deadline)
+                            yield return null;
+                        Assert.That(LocalizationSettings.SelectedLocale, Is.EqualTo(locale), context);
+                        Assert.That(table.IsDone, Is.True, context);
+                        Assert.That(table.Result, Is.Not.Null, context);
+                        Assert.That(table.Result.LocaleIdentifier.Code, Is.EqualTo(language), context);
+                        string prefix = "player_error." + scenario.key + ".";
+                        string expectedTitle = table.Result.GetEntry(prefix + "title")?.GetLocalizedString(locale, null, null);
+                        string expectedBody = table.Result.GetEntry(prefix + "body")?.GetLocalizedString(locale, null, null);
+                        Assert.That(string.IsNullOrWhiteSpace(expectedTitle) || string.IsNullOrWhiteSpace(expectedBody),
+                            Is.False, context);
+                        Assert.That(titles.Add(expectedTitle), Is.True, context + " repeated a title from another language.");
+                        Assert.That(bodies.Add(expectedBody), Is.True, context + " repeated a body from another language.");
+                        // Observe the scene's own locale and table callbacks without forcing a presenter refresh.
+                        deadline = Time.realtimeSinceStartup + 5f;
+                        while ((title.text != expectedTitle || body.text != expectedBody) && Time.realtimeSinceStartup < deadline)
+                            yield return null;
+                        yield return null;
+                        Assert.That(title.text, Is.EqualTo(expectedTitle), context);
+                        Assert.That(body.text, Is.EqualTo(expectedBody), context);
+                        Assert.That(controller.IsReady, Is.False, context);
+                        Assert.That(panel.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), context);
+                        Assert.That(title.worldBound.height, Is.GreaterThan(0f), context);
+                        Assert.That(body.worldBound.height, Is.GreaterThan(0f), context);
+                        Assert.That(home.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), context);
+                        Assert.That(retry.resolvedStyle.display,
+                            Is.EqualTo(scenario.retry ? DisplayStyle.Flex : DisplayStyle.None), context);
+                        AssertFailureShell(root, "content-error-home");
+                        if (!scenario.retry)
+                            Assert.That(controller.RetryCatalog(), Is.False, context);
+                        Assert.That(provider.Calls, Is.EqualTo(1), context);
+                    }
+                    if (scenario.retry)
+                    {
+                        AssertFailureShell(root, "content-error-retry", "content-error-home");
+                        SendTap(retry);
+                        deadline = Time.realtimeSinceStartup + 5f;
+                        while ((provider.Calls < 2 || string.IsNullOrWhiteSpace(controller.InitializationError)) &&
+                               Time.realtimeSinceStartup < deadline)
+                            yield return null;
+                        Assert.That(provider.Calls, Is.EqualTo(2));
+                        Assert.That(controller.InitializationError, Is.Not.Null.And.Not.Empty);
+                        yield return null;
+                    }
+                    ContentReturnNavigation.RememberCurrentScene("003_GachaScene");
+                    SendTap(home);
+                    deadline = Time.realtimeSinceStartup + 5f;
+                    while (destination == null && Time.realtimeSinceStartup < deadline)
+                        yield return null;
+                    Assert.That(destination, Is.EqualTo("002_MainMenuScene"), scenario.key);
+                    Assert.That(provider.Calls, Is.EqualTo(scenario.retry ? 2 : 1), scenario.key);
+                    Assert.That(factory.Calls, Is.Zero, scenario.key);
+                }
+            }
+            finally
+            {
+                if (controller != null)
+                    loader.SetValue(controller, null);
+                catalogOverride.SetValue(null, previousCatalog);
+                factoryOverride.SetValue(null, previousFactory);
+                ContentReturnNavigation.Clear();
+                if (!string.IsNullOrEmpty(previousReturn))
+                    ContentReturnNavigation.RememberCurrentScene(previousReturn);
+                if (ApplicationServices.IsConfigured)
+                    ApplicationServices.Languages.SelectUiLanguage(originalLanguage);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ContentRefreshFailure_FilterCannotReviveTheStaleCatalog()
         {
@@ -280,6 +422,10 @@ namespace Gacha.Tests.PlayMode
                 yield return null;
 
                 Assert.That(controller.IsReady, Is.False);
+                const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+                Assert.That(typeof(ContentManagementController).GetField("catalog", instance).GetValue(controller), Is.Null);
+                Assert.That(typeof(ContentManagementController).GetField("library", instance).GetValue(controller), Is.Null);
+                Assert.That(controller.DownloadPreflight, Is.Null);
                 Assert.That(root.Q<VisualElement>("content-error-panel").resolvedStyle.display,
                     Is.EqualTo(DisplayStyle.Flex));
                 Assert.That(root.Q<ListView>("package-list").resolvedStyle.display,

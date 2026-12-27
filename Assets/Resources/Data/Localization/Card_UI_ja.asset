@@ -1802,6 +1802,22 @@ MonoBehaviour:
     m_Localized: "カード画像がなくても、持っているカードの記録は変わりません。"
     m_Metadata:
       m_Items: []
+  - m_Id: 174172389306445968
+    m_Localized: "ゲームの更新が必要です"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445969
+    m_Localized: "新しいコンテンツを利用するには、ゲームを更新してください。メインメニューに戻ると、インストール済みのセットを使えます。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445970
+    m_Localized: "一覧の形式が変わりました"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 174172389306445971
+    m_Localized: "このバージョンでは新しい形式の一覧を読み込めません。メインメニューに戻ると、インストール済みのセットを使えます。"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

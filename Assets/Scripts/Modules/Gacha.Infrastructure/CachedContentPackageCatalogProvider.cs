@@ -108,6 +108,7 @@ namespace Gacha.Infrastructure.Content
                     online.UsedCachedCatalog);
             }
 
+            var reason = online?.FailureReason ?? ContentPackageCatalogFailureReason.Unspecified;
             string onlineError = online?.ErrorMessage ?? "Remote content package catalog returned no result.";
             try
             {
@@ -125,10 +126,10 @@ namespace Gacha.Infrastructure.Content
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 return ContentPackageCatalogLoadResult.Failure(
-                    onlineError + " The offline catalog cache is unavailable: " + exception.Message);
+                    onlineError + " The offline catalog cache is unavailable: " + exception.Message, reason);
             }
 
-            return ContentPackageCatalogLoadResult.Failure(onlineError);
+            return ContentPackageCatalogLoadResult.Failure(onlineError, reason);
         }
 
         public void Dispose()

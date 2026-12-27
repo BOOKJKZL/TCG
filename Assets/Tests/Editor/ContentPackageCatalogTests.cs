@@ -140,6 +140,32 @@ public class ContentPackageCatalogTests
 
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.ErrorMessage, Does.Contain("not supported"));
+        Assert.That(result.FailureReason, Is.EqualTo(schemaVersion > ContentPackageCatalog.MaximumSupportedSchemaVersion
+            ? ContentPackageCatalogFailureReason.UnsupportedFormat : ContentPackageCatalogFailureReason.InvalidCatalog));
+    }
+
+    [TestCase("{\"future\":true,\"schemaVersion\":99}")]
+    [TestCase("{\"schemaVersion\":99,\"packages\":{\"newShape\":[]}}")]
+    public void Reader_RecognizesFutureSchemaEvenWhenTheDocumentShapeHasChanged(string json)
+    {
+        var result = Reader().Read(json, new Uri("https://content.example.test/catalog.json"));
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.FailureReason, Is.EqualTo(ContentPackageCatalogFailureReason.UnsupportedFormat));
+    }
+
+    [TestCase("{\"future\":true,\"schemaVersion\":1}")]
+    [TestCase("{\"future\":{\"schemaVersion\":99}}")]
+    [TestCase("{\"schemaVersion\":99,\"schemaVersion\":99}")]
+    [TestCase("{\"schemaVersion\":\"99\"}")]
+    [TestCase("{\"schemaVersion\":99,\"future\":true")]
+    [TestCase("{")]
+    [TestCase("")]
+    [TestCase("null")]
+    public void Reader_InvalidDocumentsHaveAStructuredFailure(string json)
+    {
+        var result = Reader().Read(json, new Uri("https://content.example.test/catalog.json"));
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.FailureReason, Is.EqualTo(ContentPackageCatalogFailureReason.InvalidCatalog));
     }
 
     [Test]
@@ -190,6 +216,9 @@ public class ContentPackageCatalogTests
             Assert.That(noPolicy.Succeeded, Is.False);
             Assert.That(noPolicy.ErrorMessage, Does.Contain("requires a runtime compatibility and trust policy"));
             Assert.That(oldApp.Succeeded, Is.False);
+            Assert.That(oldApp.FailureReason, Is.EqualTo(ContentPackageCatalogFailureReason.AppUpdateRequired));
+            Assert.That(noPolicy.FailureReason, Is.Not.EqualTo(ContentPackageCatalogFailureReason.AppUpdateRequired));
+            Assert.That(unknownKey.FailureReason, Is.Not.EqualTo(ContentPackageCatalogFailureReason.AppUpdateRequired));
             Assert.That(oldApp.ErrorMessage, Does.Contain("requires app 2.0.0 or later"));
             Assert.That(unknownKey.Succeeded, Is.False);
             Assert.That(unknownKey.ErrorMessage, Does.Contain("is not trusted"));
